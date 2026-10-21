@@ -9,6 +9,7 @@
 """
 
 from .base import BaseMonitor
+from ..utils.process_target_manager import decode_comm
 from ..utils.decorators import register_monitor
 
 
