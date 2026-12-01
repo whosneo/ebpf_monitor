@@ -1,5 +1,4 @@
 #!/usr/bin/env python
-# encoding: utf-8
 """缓存miss统计监控器
 
 使用 perf_event_open 采集 cache-references 和 cache-misses，
@@ -14,7 +13,6 @@ import time
 from .base import BaseMonitor
 from ..utils.decorators import register_monitor
 from ..utils.monitor_data_utils import MonitorDataUtils
-
 
 @register_monitor("cache_miss")
 class CacheMissMonitor(BaseMonitor):

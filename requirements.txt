@@ -1,5 +1,4 @@
-# 运行时依赖（Python 2.7 / 3.7+）；精确验证版本见 docs/FACTS.md
-PyYAML>=3.13,<6; python_version < "3.7"
-PyYAML>=6; python_version >= "3.7"
+# 运行时依赖（Kylin V10 SP3 / Python 3.7）；精确验证版本见 docs/FACTS.md
+PyYAML>=6
 psutil>=5.4,<6
 bcc>=0.18

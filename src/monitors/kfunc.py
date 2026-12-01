@@ -1,5 +1,4 @@
 #!/usr/bin/env python
-# encoding: utf-8
 """
 内核函数监控器（kfunc）
 
@@ -9,20 +8,12 @@
 # 标准库导入
 import re
 
-# 兼容性导入
-try:
-    from pathlib import Path
-except ImportError:
-    from ..utils.py2_compat import Path
-try:
-    from typing import Dict, List, Any
-except ImportError:
-    from ..utils.py2_compat import Dict, List, Any
+from pathlib import Path
+from typing import Dict, List, Any
 
 # 本地模块导入
 from .base import BaseMonitor
 from ..utils.decorators import register_monitor
-
 
 @register_monitor("kfunc")
 class KfuncMonitor(BaseMonitor):
@@ -54,15 +45,13 @@ class KfuncMonitor(BaseMonitor):
             raise RuntimeError("/proc/kallsyms 不可用，无法获取内核函数列表")
 
     def _initialize(self, config):
-        # type: (Dict[str, Any]) -> None
         """初始化内核函数监控器"""
         # 查找匹配的函数（配置字段已由基类自动赋值）
-        self.matched_functions = self._find_matching_functions()  # type: Dict[int, str]
+        self.matched_functions = self._find_matching_functions()
 
     def _find_matching_functions(self):
-        # type: () -> Dict[int, str]
         """查找匹配模式的内核函数"""
-        matched = {}  # type: Dict[int, str]
+        matched = {}
         func_id = 0
 
         k_all_syms_path = "/proc/kallsyms"
@@ -92,7 +81,6 @@ class KfuncMonitor(BaseMonitor):
         return matched
 
     def _match_pattern(self, symbol_name, pattern):
-        # type: (str, str) -> bool
         """检查符号名是否匹配模式"""
         # 将shell风格的通配符转换为正则表达式
         regex_pattern = "^{}$".format(pattern.replace("*", ".*").replace("?", "."))
@@ -102,7 +90,6 @@ class KfuncMonitor(BaseMonitor):
             return False
 
     def get_ebpf_code(self):
-        # type: () -> str
         """基于模板生成动态eBPF程序"""
         if not self.matched_functions:
             raise RuntimeError("没有匹配的函数")
@@ -142,7 +129,6 @@ int trace_kfunc_{func_id} (struct pt_regs *ctx) {{
     # ==================== 格式化方法实现 ====================
 
     def _resolve_func_name(self, func_id):
-        # type: (int) -> str
         """根据func_id解析函数名（需访问实例属性 matched_functions）"""
         return self.matched_functions.get(func_id, "unknown_{}".format(func_id))
 

@@ -1,5 +1,4 @@
 #!/usr/bin/env python
-# encoding: utf-8
 """
 输出控制器
 
@@ -17,19 +16,9 @@ import threading
 import time
 from collections import defaultdict, deque
 
-# 兼容性导入
-try:
-    from enum import Enum
-except ImportError:
-    from .py2_compat import Enum
-try:
-    from pathlib import Path
-except ImportError:
-    from .py2_compat import Path
-try:
-    from typing import Dict, Any, List
-except ImportError:
-    from .py2_compat import Dict, Any, List
+from enum import Enum
+from pathlib import Path
+from typing import Dict, Any, List
 
 # 本地模块导入
 from .config_manager import ConfigManager
@@ -39,12 +28,10 @@ from .console_writer import ConsoleWriter
 from .log_manager import LogManager
 from ..monitors.base import BaseMonitor
 
-
 class OutputMode(Enum):
     """输出模式"""
     FILE_ONLY = "file_only"  # 仅文件输出
     FILE_AND_CONSOLE = "file_and_console"  # 文件和控制台输出
-
 
 class OutputController:
     """
@@ -57,12 +44,10 @@ class OutputController:
     """
 
     def __init__(self, config_manager, log_manager, output_dir="output"):
-        # type: (ConfigManager, LogManager, str) -> None
         """初始化输出控制器"""
         self._setup_output_controller(config_manager, log_manager, output_dir)
 
     def _setup_output_controller(self, config_manager, log_manager, output_dir):
-        # type: (ConfigManager, LogManager, str) -> None
         """设置输出控制器"""
         self.config_manager = config_manager
         self.logger = log_manager.get_logger(self)
@@ -75,7 +60,7 @@ class OutputController:
         # 输出模式
         self.output_mode = OutputMode.FILE_ONLY
 
-        self.monitors = {}  # type: Dict[str, BaseMonitor]
+        self.monitors = {}
 
         # 控制标志
         self.running = False
@@ -90,8 +75,8 @@ class OutputController:
         self._apply_config(self.config_manager.get_output_config())
 
         # 缓冲区和批处理相关
-        self.data_buffer = defaultdict(lambda: deque(maxlen=self.buffer_size))  # type: Dict[str, deque]
-        self.output_drop_count = defaultdict(int)  # type: Dict[str, int]
+        self.data_buffer = defaultdict(lambda: deque(maxlen=self.buffer_size))
+        self.output_drop_count = defaultdict(int)
 
         # 初始化子组件
         self.csv_writer = CsvWriter(
@@ -112,7 +97,6 @@ class OutputController:
         self.logger.debug("输出控制器初始化完成")
 
     def _apply_config(self, config):
-        # type: (OutputConfig) -> None
         """应用输出配置"""
         self.buffer_size = config.buffer_size
         self.batch_size = config.batch_size
@@ -124,7 +108,6 @@ class OutputController:
         self.csv_retention = getattr(config, "csv_retention", None) or {}
 
     def register_monitor(self, monitor_type, monitor_instance):
-        # type: (str, BaseMonitor) -> None
         """注册监控器"""
         with self.registry_lock:
             self.monitors[monitor_type] = monitor_instance
@@ -137,7 +120,6 @@ class OutputController:
             self.logger.debug("注册监控器: {}".format(monitor_type))
 
     def unregister_monitor(self, monitor_type):
-        # type: (str) -> None
         """注销监控器"""
         with self.registry_lock:
             if monitor_type in self.monitors:
@@ -151,7 +133,6 @@ class OutputController:
                 self.logger.debug("注销监控器: {}".format(monitor_type))
 
     def _update_output_mode(self):
-        # type: () -> None
         """更新输出模式"""
         monitor_count = len(self.monitors)
         old_mode = self.output_mode
@@ -165,7 +146,6 @@ class OutputController:
             self.logger.info("输出模式切换: {} -> {}".format(old_mode.name, self.output_mode.name))
 
     def start(self):
-        # type: () -> bool
         """启动输出控制器"""
         if self.running:
             self.logger.warning("输出控制器已在运行")
@@ -175,9 +155,7 @@ class OutputController:
             self.logger.info("开始启动输出控制器...")
 
             self.stop_event.clear()
-            self.output_thread = threading.Thread(target=self._output_loop)
-            # Python 2.7兼容性：设置daemon属性而不是在__init__中传递
-            self.output_thread.daemon = True
+            self.output_thread = threading.Thread(target=self._output_loop, daemon=True)
             self.output_thread.start()
 
             self.running = True
@@ -188,7 +166,6 @@ class OutputController:
             return False
 
     def handle_data(self, monitor_type, data):
-        # type: (str, Dict[str, Any]) -> None
         """
         处理eBPF事件
         
@@ -217,7 +194,6 @@ class OutputController:
             self.logger.error("处理eBPF数据失败 {}: {}".format(monitor_type, e))
 
     def stop(self):
-        # type: () -> None
         """停止输出控制器"""
         if not self.running:
             self.logger.warning("输出控制器未启动")
@@ -256,7 +232,6 @@ class OutputController:
             self.logger.info("输出控制器停止成功")
 
     def _output_loop(self):
-        # type: () -> None
         """处理输出线程"""
         last_flush_time = time.time()
 
@@ -283,7 +258,6 @@ class OutputController:
                 time.sleep(1)
 
     def _process_buffer(self, monitor_type):
-        # type: (str) -> None
         """
         处理监控器缓冲区 - 消费者端批处理
         
@@ -303,7 +277,7 @@ class OutputController:
             return
 
         # 批量从缓冲区取出事件(最多batch_size个)
-        batch = []  # type: List[Dict[str, Any]]
+        batch = []
         while len(batch) < self.batch_size:
             try:
                 # deque.popleft() 是原子操作，线程安全
@@ -317,7 +291,6 @@ class OutputController:
             self._process_data_batch(monitor_type, batch)
 
     def _process_data_batch(self, monitor_type, data):
-        # type: (str, List[Dict[str, Any]]) -> None
         """批量处理事件 - 减少I/O系统调用次数"""
         try:
             # 批量CSV写入（委托给CsvWriter）
@@ -334,7 +307,6 @@ class OutputController:
             self.logger.error("批处理事件失败 {}: {}".format(monitor_type, e))
 
     def cleanup(self):
-        # type: () -> None
         """清理资源（幂等操作）"""
         # 检查是否已清理
         if getattr(self, '_cleaned_up', False):

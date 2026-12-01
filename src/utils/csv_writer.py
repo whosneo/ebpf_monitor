@@ -1,5 +1,4 @@
 #!/usr/bin/env python
-# encoding: utf-8
 """
 CSV写入器
 
@@ -11,22 +10,13 @@ import csv
 import os
 import time
 
-# 兼容性导入
-try:
-    from pathlib import Path
-except ImportError:
-    from .py2_compat import Path
-try:
-    from typing import Dict, Any, TextIO, List, TYPE_CHECKING, Optional
-except ImportError:
-    from .py2_compat import Dict, Any, TextIO, List, TYPE_CHECKING, Optional
+from pathlib import Path
+from typing import Dict, Any, TextIO, List, TYPE_CHECKING, Optional
 
 if TYPE_CHECKING:
     from ..monitors.base import BaseMonitor
 
-
 def select_files_for_retention(files_with_mtime_size, max_age_days, max_total_bytes, max_files):
-    # type: (List[tuple], float, int, int) -> List[str]
     """
     纯函数：给定 [(路径, 修改时间, 大小), ...]，返回应删除的路径列表。
 
@@ -70,12 +60,10 @@ def select_files_for_retention(files_with_mtime_size, max_age_days, max_total_by
 
     return list(to_delete)
 
-
-class CsvWriter(object):
+class CsvWriter:
     """CSV写入器 - 管理CSV文件的生命周期和数据写入"""
 
     def __init__(self, output_dir, csv_delimiter, include_header, logger, retention=None):
-        # type: (Path, str, bool, object, Optional[Dict[str, Any]]) -> None
         """
         初始化CSV写入器
         
@@ -92,12 +80,11 @@ class CsvWriter(object):
         self.logger = logger
         self.retention = retention or {}
 
-        self.csv_files = {}  # type: Dict[str, TextIO]
-        self.csv_writers = {}  # type: Dict[str, csv.DictWriter]
+        self.csv_files = {}
+        self.csv_writers = {}
         self._last_retention_ts = 0.0
 
     def setup_file(self, monitor_type, monitor):
-        # type: (str, 'BaseMonitor') -> None
         """
         为监控器创建CSV文件
         
@@ -148,7 +135,6 @@ class CsvWriter(object):
                     )
 
     def close_file(self, monitor_type):
-        # type: (str) -> None
         """
         关闭指定监控器的CSV文件
         
@@ -166,7 +152,6 @@ class CsvWriter(object):
                 self.csv_writers.pop(monitor_type, None)
 
     def write_batch(self, monitor_type, data, monitors, large_batch_threshold):
-        # type: (str, List[Dict[str, Any]], Dict[str, 'BaseMonitor'], int) -> None
         """
         批量写入CSV数据
         
@@ -180,7 +165,7 @@ class CsvWriter(object):
             return
 
         writer = self.csv_writers[monitor_type]
-        for data_item in data:  # type: Dict[str, Any]
+        for data_item in data:
             try:
                 row_data = monitors[monitor_type].format_for_csv(data_item)
                 writer.writerow(row_data)
@@ -195,7 +180,6 @@ class CsvWriter(object):
                 self.logger.error("CSV刷盘失败 {}: {}".format(monitor_type, e))
 
     def flush_all(self):
-        # type: () -> None
         """刷新所有CSV文件"""
         for monitor_type, csv_file in self.csv_files.items():
             try:
@@ -204,12 +188,10 @@ class CsvWriter(object):
                 self.logger.error("刷新文件失败 {}: {}".format(monitor_type, e))
 
     def has_writer(self, monitor_type):
-        # type: (str) -> bool
         """检查是否有指定监控器的writer"""
         return monitor_type in self.csv_writers
 
     def apply_retention(self, force=False):
-        # type: (bool) -> List[str]
         """
         按配置清理 output_dir 下过期/超量 CSV。
         默认最多每小时执行一次（force=True 跳过节流）。
@@ -229,7 +211,7 @@ class CsvWriter(object):
         max_files = int(cfg.get("max_files_per_monitor") or 64)
 
         # 按监控器前缀分组（文件名去掉末尾 _YYYYMMDD_HHMMSS）
-        by_monitor = {}  # type: Dict[str, List[tuple]]
+        by_monitor = {}
         try:
             entries = list(self.output_dir.iterdir()) if hasattr(self.output_dir, "iterdir") else []
             if not entries:
@@ -272,7 +254,6 @@ class CsvWriter(object):
         return deleted
 
     def cleanup(self):
-        # type: () -> None
         """清理所有CSV资源"""
         for monitor_type in list(self.csv_files.keys()):
             self.close_file(monitor_type)

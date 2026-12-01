@@ -1,5 +1,4 @@
 #!/usr/bin/env python
-# encoding: utf-8
 """
 配置类定义
 
@@ -8,20 +7,10 @@
 每个配置类都包含自己的验证逻辑。
 """
 
-from abc import abstractmethod
-
-try:
-    from abc import ABC
-except ImportError:
-    from ..utils.py2_compat import ABC
-# 兼容性导入
-try:
-    from typing import Dict, Any, Type
-except ImportError:
-    from ..utils.py2_compat import Dict, Any, Type
+from abc import ABC, abstractmethod
+from typing import Dict, Any, Type
 
 from .config_validator import ConfigValidator
-
 
 class ValidatedConfig(ABC):
     """可验证配置的基类"""
@@ -29,11 +18,9 @@ class ValidatedConfig(ABC):
     @classmethod
     @abstractmethod
     def validate(cls, config):
-        # type: (Dict[str, Any]) -> 'ValidatedConfig'
         """验证配置 - 子类需要实现"""
         # noinspection PyAbstractClass
         return ValidatedConfig()
-
 
 class AppConfig(ValidatedConfig):
     """应用配置"""
@@ -70,7 +57,6 @@ class AppConfig(ValidatedConfig):
 
     @classmethod
     def validate(cls, config):
-        # type: (Dict[str, Any]) -> 'AppConfig'
         """
         验证应用配置
         
@@ -101,7 +87,6 @@ class AppConfig(ValidatedConfig):
             raise ValueError("应用配置中存在无效的配置项: {}".format(e))
 
         return app_config
-
 
 class LogConfig(ValidatedConfig):
     """日志配置"""
@@ -138,7 +123,6 @@ class LogConfig(ValidatedConfig):
 
     @classmethod
     def validate(cls, config):
-        # type: (Dict[str, Any]) -> 'LogConfig'
         """
         验证日志配置
         
@@ -176,7 +160,6 @@ class LogConfig(ValidatedConfig):
 
         return log_config
 
-
 class OutputConfig(ValidatedConfig):
     """输出控制器配置"""
 
@@ -201,7 +184,6 @@ class OutputConfig(ValidatedConfig):
 
     @classmethod
     def validate(cls, config):
-        # type: (Dict[str, Any]) -> 'OutputConfig'
         """
         验证输出配置
         

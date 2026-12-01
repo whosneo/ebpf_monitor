@@ -1,5 +1,4 @@
 #!/usr/bin/env python
-# encoding: utf-8
 """
 日志管理器
 
@@ -11,16 +10,9 @@ import logging.config
 import sys
 import threading
 
-# 兼容性导入
-try:
-    from typing import Any, Dict
-except ImportError:
-    from .py2_compat import Any, Dict
+from typing import Any, Dict
 
-try:
-    from pathlib import Path
-except ImportError:
-    from .py2_compat import Path
+from pathlib import Path
 
 from .config_manager import ConfigManager
 from .configs import LogConfig
@@ -34,7 +26,6 @@ LEVEL_MAP = {
     "FATAL": logging.CRITICAL,
     "CRITICAL": logging.CRITICAL,
 }
-
 
 class LogManager:
     """日志管理类，负责初始化日志系统、管理上下文和提供 logger"""
@@ -51,7 +42,6 @@ class LogManager:
         return cls._instance
 
     def __init__(self, config_manager, log_dir="logs"):
-        # type: (ConfigManager, str) -> None
         """初始化 LogManager"""
         if not hasattr(self, "_initialized"):  # 防止重复初始化
             self._initialized = False
@@ -59,12 +49,11 @@ class LogManager:
             self._initialized = True
 
     def _setup_log_manager(self, config_manager, log_dir):
-        # type: (ConfigManager, str) -> None
         """
         初始化日志系统，从配置中加载日志设置。
         """
         # 初始化日志记录器Map
-        self.loggers = {}  # type: Dict[str, logging.Logger]
+        self.loggers = {}
 
         self.config_manager = config_manager
 
@@ -80,7 +69,6 @@ class LogManager:
         self.logger.info("日志管理器初始化完成")
 
     def _apply_config(self, config):
-        # type: (LogConfig) -> None
         """应用配置"""
         # 将配置对象转换为字典
         log_config = {}
@@ -119,7 +107,6 @@ class LogManager:
         logging.config.dictConfig(log_config)
 
     def get_logger(self, obj=None):
-        # type: (Any) -> logging.Logger
         """获取指定名称的logger或者根据对象获取logger"""
         if isinstance(obj, str):
             name = obj

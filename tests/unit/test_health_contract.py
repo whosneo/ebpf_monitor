@@ -1,5 +1,4 @@
 #!/usr/bin/env python
-# encoding: utf-8
 """健康快照契约：unknown 不能写成 0，reason/state 必须稳定。"""
 
 import time
@@ -13,19 +12,16 @@ from src.utils.error_taxonomy import (
     NO_SUCCESS,
 )
 
-
 @register_monitor("health_dummy")
 class HealthDummy(BaseMonitor):
     CONFIG_SCHEMA = {}
     CSV_COLUMNS = []
-
 
 def test_last_success_age_is_null_until_success(monitor_context, sample_config):
     monitor = HealthDummy(monitor_context, sample_config)
     health = monitor.get_health()
     assert health["last_success_age_s"] is None
     assert health["state"] == STATE_STARTING
-
 
 def test_last_success_age_is_number_after_success(monitor_context, sample_config):
     monitor = HealthDummy(monitor_context, sample_config)
@@ -35,14 +31,12 @@ def test_last_success_age_is_number_after_success(monitor_context, sample_config
     assert health["state"] == "healthy"
     assert 9 <= health["last_success_age_s"] <= 12
 
-
 def test_reason_category_marks_failed(monitor_context, sample_config):
     monitor = HealthDummy(monitor_context, sample_config)
     monitor.reason_category = NO_SUCCESS
     health = monitor.get_health()
     assert health["state"] == STATE_FAILED
     assert health["reason_category"] == NO_SUCCESS
-
 
 def test_output_drops_mark_degraded(monitor_context, sample_config):
     monitor = HealthDummy(monitor_context, sample_config)
@@ -51,7 +45,6 @@ def test_output_drops_mark_degraded(monitor_context, sample_config):
     health = monitor.get_health()
     assert health["state"] == STATE_DEGRADED
     assert health["output_drop_count"] == 2
-
 
 def test_disabled_monitor_is_disabled(monitor_context):
     monitor = HealthDummy(monitor_context, {"enabled": False})

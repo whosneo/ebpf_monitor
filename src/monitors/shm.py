@@ -1,5 +1,4 @@
 #!/usr/bin/env python
-# encoding: utf-8
 """
 共享内存通信监控器
 
@@ -21,18 +20,13 @@
 # 标准库导入
 import ctypes as ct
 
-# 兼容性导入
-try:
-    from typing import Dict, List, Any
-except ImportError:
-    from ..utils.py2_compat import Dict, List, Any
+from typing import Dict, List, Any
 
 # 本地模块导入
 from .base import BaseMonitor
 from ..utils.monitor_data_utils import MonitorDataUtils
 from ..utils.decorators import register_monitor
 from ..utils.process_target_manager import ProcessTargetManager
-
 
 # ==================== SHM常量定义 ====================
 
@@ -41,9 +35,7 @@ SHMOP_AT = 2    # shmat
 SHMOP_DT = 3    # shmdt
 SHMOP_CTL = 4   # shmctl
 
-
 def op_type_to_str(op_type):
-    # type: (int) -> str
     """将操作类型转换为字符串"""
     ops = {
         SHMOP_GET: "GET",
@@ -53,9 +45,7 @@ def op_type_to_str(op_type):
     }
     return ops.get(op_type, "UNKNOWN")
 
-
 def calc_contention_rate(count, min_ns, max_ns):
-    # type: (int, int, int) -> float
     """计算竞争率（基于延迟方差，百分比）"""
     if count < 2 or min_ns == 0:
         return 0.0
@@ -65,9 +55,7 @@ def calc_contention_rate(count, min_ns, max_ns):
     # 竞争率 = (max - min) / max * 100
     return ((max_ns - min_ns) * 100.0) / max_ns if max_ns > 0 else 0.0
 
-
 # ==================== SHM监控器 ====================
-
 
 @register_monitor("shm")
 class ShmMonitor(BaseMonitor):
@@ -132,7 +120,6 @@ class ShmMonitor(BaseMonitor):
     )
 
     def _initialize(self, config):
-        # type: (Dict[str, Any]) -> None
         self.target_shmids = list(config.get("target_shmids") or [])
         self.target_processes = list(config.get("target_processes") or [])
         self.monitor_contention = config.get("monitor_contention", True)
@@ -140,7 +127,6 @@ class ShmMonitor(BaseMonitor):
         self._ptm = ProcessTargetManager(self.target_processes, self.logger)
 
     def _configure_ebpf_program(self):
-        # type: () -> None
         """多符号回退附加 SHM kprobe/kretprobe（兼容 3.10 与 4.17+ 内核）。
 
         不依赖 BCC 自动 kprobe__* 名（现代内核无裸名 shmat 等）。
@@ -207,7 +193,6 @@ class ShmMonitor(BaseMonitor):
         self.logger.info("shm: 成功附加 {} 个探针".format(attached))
 
     def should_collect(self, key, value):
-        # type: (Any, Any) -> bool
         """判断是否应该收集数据"""
         # 目标shmid过滤
         if self.target_shmids:

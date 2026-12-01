@@ -1,5 +1,4 @@
 #!/usr/bin/env python
-# encoding: utf-8
 """监控器契约测试：所有注册项必须与 docs/contracts/monitors.md 一致。"""
 
 import importlib
@@ -22,13 +21,11 @@ from tools.factcheck.check import (
 
 ROOT = Path(__file__).resolve().parents[2]
 
-
 def _import_all_monitors():
     for info in pkgutil.iter_modules(src.monitors.__path__):
         if info.name == "base":
             continue
         importlib.import_module("src.monitors.{}".format(info.name))
-
 
 _import_all_monitors()
 ROWS, CONTRACT_PROBLEMS = parse_contract(ROOT)
@@ -38,14 +35,11 @@ PRODUCTION_REGISTRY = {
     if cls.__module__.startswith("src.monitors.")
 }
 
-
 def test_contract_is_well_formed():
     assert CONTRACT_PROBLEMS == []
 
-
 def test_registry_matches_contract():
     assert set(PRODUCTION_REGISTRY) == set(ROWS_BY_NAME)
-
 
 @pytest.mark.parametrize("name", sorted(ROWS_BY_NAME))
 def test_monitor_contract(name):
@@ -70,7 +64,6 @@ def test_monitor_contract(name):
         assert re.search(r"^\s*@register_monitor\s*\(", test_text, re.M) is None
 
     assert (row["analyzer"] == "yes") == (name in parse_analyzer_types(ROOT))
-
 
 def test_all_registered_monitors_imported_by_contract_test():
     assert set(PRODUCTION_REGISTRY) == set(ROWS_BY_NAME)

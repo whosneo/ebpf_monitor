@@ -1,5 +1,4 @@
 #!/usr/bin/env python
-# encoding: utf-8
 """
 内核兼容性检查器
 
@@ -14,11 +13,7 @@ import platform
 import subprocess
 import sys
 
-# 兼容性导入
-try:
-    from typing import Any, Dict, List, Tuple, TYPE_CHECKING
-except ImportError:
-    from .py2_compat import Any, Dict, List, Tuple, TYPE_CHECKING
+from typing import Any, Dict, List, Tuple, TYPE_CHECKING
 
 if TYPE_CHECKING:
     # noinspection PyUnusedImports
@@ -26,7 +21,6 @@ if TYPE_CHECKING:
 
 # x86_64 eBPF 系统调用号
 SYS_bpf = 321
-
 
 class CapabilityChecker:
     """
@@ -37,7 +31,6 @@ class CapabilityChecker:
     """
 
     def __init__(self, context):
-        # type: ('ApplicationContext') -> None
         """
         初始化内核兼容性检查器
         
@@ -49,9 +42,7 @@ class CapabilityChecker:
 
         # 解析内核信息
         self.kernel_version = self._get_kernel_version()
-        # Python 2.7 compatibility - uname() returns tuple, not namedtuple
-        uname_result = platform.uname()
-        self.kernel_release = uname_result[2] if isinstance(uname_result, tuple) else uname_result.release
+        self.kernel_release = platform.uname().release
         self.architecture = self._get_architecture()
 
         # 缓存检查结果
@@ -59,7 +50,6 @@ class CapabilityChecker:
         self._capabilities_cache = None
 
     def _get_kernel_version(self):
-        # type: () -> Tuple[int, int, int]
         """
         获取内核版本
 
@@ -67,10 +57,8 @@ class CapabilityChecker:
             Tuple[int, int, int]: (major, minor, patch) 版本号
         """
         try:
-            # Python 2.7 compatibility - uname() returns tuple, not namedtuple
-            uname_result = platform.uname()
-            kernel_release = uname_result[2] if isinstance(uname_result, tuple) else uname_result.release
-            # 解析版本号，处理像 "4.19.90-2107.6.0.el7.x86_64" 这样的版本
+            kernel_release = platform.uname().release
+            # 解析版本号，处理像 "4.19.90-52.44.v2207.ky10.x86_64" 这样的版本
             version_parts = kernel_release.split(".")
 
             major = int(version_parts[0]) if len(version_parts) > 0 and version_parts[0].isdigit() else 0
@@ -92,12 +80,10 @@ class CapabilityChecker:
 
     @staticmethod
     def _get_architecture():
-        # type: () -> str
         """获取系统架构"""
         return platform.machine()
 
     def check_minimum_kernel_version(self, min_major=3, min_minor=10):
-        # type: (int, int) -> bool
         """
         检查是否满足最低内核版本要求
 
@@ -121,7 +107,6 @@ class CapabilityChecker:
             return False
 
     def check_ebpf_syscall_support(self):
-        # type: () -> bool
         """
         检查eBPF系统调用支持
 
@@ -150,7 +135,6 @@ class CapabilityChecker:
             return False
 
     def check_ebpf_filesystem(self):
-        # type: () -> bool
         """
         检查eBPF文件系统支持
 
@@ -167,7 +151,6 @@ class CapabilityChecker:
             return False
 
     def check_bpftool_availability(self):
-        # type: () -> bool
         """
         检查bpftool工具可用性
 
@@ -175,38 +158,30 @@ class CapabilityChecker:
             bool: bpftool是否可用
         """
         try:
-            # Python 2.7兼容性：使用Popen替代subprocess.run
-            process = subprocess.Popen(
+            result = subprocess.run(
                 ["bpftool", "--version"],
                 stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE
+                stderr=subprocess.PIPE,
+                timeout=5,
+                check=False,
             )
-
-            # 等待进程完成
-            stdout, stderr = process.communicate()
-
-            if process.returncode == 0:
-                version_info = stdout.strip().decode('utf-8') if isinstance(stdout, bytes) else stdout.strip()
+            if result.returncode == 0:
+                version_info = result.stdout.decode("utf-8", "replace").strip()
                 self.logger.debug("bpftool可用: {}".format(version_info))
                 return True
-            else:
-                self.logger.debug("bpftool命令执行失败")
-                return False
-
-        except (OSError, IOError):
-            # Python 2.7 compatibility - FileNotFoundError doesn't exist
+            self.logger.debug("bpftool命令执行失败")
+            return False
+        except FileNotFoundError:
             self.logger.debug("bpftool未安装")
             return False
-        except Exception as e:
-            # Python 2.7 compatibility - TimeoutExpired doesn't exist
-            if 'timeout' in str(e).lower():
-                self.logger.warning("bpftool检查超时")
-            else:
-                self.logger.warning("bpftool检查异常: {}".format(e))
+        except subprocess.TimeoutExpired:
+            self.logger.warning("bpftool检查超时")
+            return False
+        except OSError as error:
+            self.logger.warning("bpftool检查异常: {}".format(error))
             return False
 
     def check_kernel_headers(self):
-        # type: () -> bool
         """
         检查 BCC 编译 eBPF 所需的内核头文件是否可用。
 
@@ -243,7 +218,6 @@ class CapabilityChecker:
 
     @staticmethod
     def check_root_privileges():
-        # type: () -> bool
         """
         检查root权限
 
@@ -254,7 +228,6 @@ class CapabilityChecker:
 
     @staticmethod
     def check_os_compatibility():
-        # type: () -> bool
         """
         检查操作系统兼容性
 
@@ -269,7 +242,6 @@ class CapabilityChecker:
             return False
 
     def check_ebpf_support(self):
-        # type: () -> bool
         """
         综合检查eBPF支持
 
@@ -297,7 +269,6 @@ class CapabilityChecker:
         return all_passed
 
     def get_available_capabilities(self):
-        # type: () -> Dict[str, bool]
         """
         获取可用的内核功能
 
@@ -331,7 +302,6 @@ class CapabilityChecker:
 
     @staticmethod
     def _check_kprobe_support():
-        # type: () -> bool
         """检查kprobe支持"""
         kprobe_path = "/sys/kernel/debug/tracing/kprobe_events"
         alt_kprobe_path = "/sys/kernel/tracing/kprobe_events"
@@ -340,7 +310,6 @@ class CapabilityChecker:
 
     @staticmethod
     def _check_tracepoint_support():
-        # type: () -> bool
         """检查tracepoint支持"""
         tracepoint_path = "/sys/kernel/debug/tracing/events"
         alt_tracepoint_path = "/sys/kernel/tracing/events"
@@ -349,13 +318,11 @@ class CapabilityChecker:
 
     @staticmethod
     def _check_perf_event_support():
-        # type: () -> bool
         """检查perf event支持"""
         perf_path = "/proc/sys/kernel/perf_event_paranoid"
         return os.path.exists(perf_path)
 
     def get_compile_flags(self):
-        # type: () -> List[str]
         """
         根据内核版本获取eBPF编译标志，可根据需要添加其他编译标志
 
@@ -383,7 +350,6 @@ class CapabilityChecker:
         return flags
 
     def validate_environment(self):
-        # type: () -> bool
         """
         验证完整的运行环境
 
@@ -422,7 +388,6 @@ class CapabilityChecker:
         return True
 
     def get_system_info(self):
-        # type: () -> Dict[str, Any]
         """
         获取系统信息摘要
 

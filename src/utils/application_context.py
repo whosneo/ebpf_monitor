@@ -1,5 +1,4 @@
 #!/usr/bin/env python
-# encoding: utf-8
 """
 应用上下文管理器
 
@@ -9,11 +8,7 @@
 
 import logging
 
-# 兼容性导入
-try:
-    from typing import Dict, Any, Optional, List, TYPE_CHECKING
-except ImportError:
-    from .py2_compat import Dict, Any, Optional, List, TYPE_CHECKING
+from typing import Dict, Any, Optional, List, TYPE_CHECKING
 
 from .config_manager import ConfigManager
 from .daemon_manager import DaemonManager
@@ -26,7 +21,6 @@ if TYPE_CHECKING:
     from .monitor_factory import MonitorFactory
     from ..ebpf_monitor import eBPFMonitor
 
-
 class ApplicationContext:
     """
     应用上下文管理器
@@ -36,7 +30,6 @@ class ApplicationContext:
     """
 
     def __init__(self, config_file="config/monitor_config.yaml"):
-        # type: (str) -> None
         """
         初始化应用上下文
         
@@ -44,7 +37,7 @@ class ApplicationContext:
             config_file: 配置文件路径
         """
         # 组件缓存字典
-        self.components = {}  # type: Dict[str, Any]
+        self.components = {}
 
         # 按依赖顺序创建核心组件
         # 1. ConfigManager (无依赖)
@@ -71,7 +64,6 @@ class ApplicationContext:
         self.logger.debug("应用上下文初始化完成")
 
     def get_logger(self, obj=None):
-        # type: (Any) -> logging.Logger
         """
         获取logger实例
         
@@ -84,7 +76,6 @@ class ApplicationContext:
         return self.log_manager.get_logger(obj)
 
     def get_component(self, name):
-        # type: (str) -> Optional[Any]
         """
         获取注册的组件
         
@@ -97,7 +88,6 @@ class ApplicationContext:
         return self.components.get(name)
 
     def get_capability_checker(self):
-        # type: () -> 'CapabilityChecker'
         """
         创建内核兼容性检查器实例（缓存机制，避免重复创建）
         
@@ -112,7 +102,6 @@ class ApplicationContext:
         return self.components['capability_checker']
 
     def get_monitor_registry(self):
-        # type: () -> 'MonitorRegistry'
         """
         获取监控器注册表实例（缓存机制，避免重复创建）
         
@@ -128,7 +117,6 @@ class ApplicationContext:
         return self.components['monitor_registry']
 
     def get_monitor_factory(self):
-        # type: () -> 'MonitorFactory'
         """
         获取监控器工厂实例（缓存机制，避免重复创建）
         
@@ -143,7 +131,6 @@ class ApplicationContext:
         return self.components['monitor_factory']
 
     def get_ebpf_monitor(self, selected_monitors=None):
-        # type: (Optional[List[str]]) -> 'eBPFMonitor'
         """
         创建新的eBPF监控器实例（不缓存，因为参数可能变化）
         
@@ -160,7 +147,6 @@ class ApplicationContext:
         return monitor
 
     def _register_component(self, name, component):
-        # type: (str, Any) -> None
         """
         注册组件到上下文
         
@@ -172,7 +158,6 @@ class ApplicationContext:
         self.logger.debug("注册组件: {}".format(name))
 
     def _unregister_component(self, name):
-        # type: (str) -> bool
         """
         注销组件
         
@@ -189,7 +174,6 @@ class ApplicationContext:
         return False
 
     def cleanup(self):
-        # type: () -> None
         """清理上下文和所有注册的组件"""
         self.logger.info("开始清理应用上下文...")
 

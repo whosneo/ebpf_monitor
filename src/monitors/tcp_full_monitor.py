@@ -1,5 +1,4 @@
 #!/usr/bin/env python
-# encoding: utf-8
 """完整TCP连接状态监控器 - 追踪所有TCP状态变迁。
 
 扩展 TcpConnectionMonitor，提供更详细的TCP连接信息：
@@ -13,7 +12,6 @@ import time
 from .base import BaseMonitor, MonitorMode
 from src.utils.decorators import register_monitor
 from ..utils.monitor_data_utils import MonitorDataUtils
-
 
 # TCP状态常量（与内核tcp.h保持一致）
 TCP_ESTABLISHED = 1
@@ -41,7 +39,6 @@ TCP_STATE_STR = {
     TCP_LISTEN: "LISTEN",
     TCP_CLOSING: "CLOSING",
 }
-
 
 @register_monitor("tcp_full")
 class TcpFullMonitor(BaseMonitor):

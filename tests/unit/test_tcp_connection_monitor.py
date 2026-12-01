@@ -1,12 +1,10 @@
 #!/usr/bin/env python
-# encoding: utf-8
 """Unit tests for TcpConnectionMonitor - TCP connection state statistics."""
 
 import pytest
 from unittest.mock import MagicMock
 
 from src.monitors.tcp_connection import TcpConnectionMonitor
-
 
 class TestTcpConnectionMonitor:
     """TcpConnectionMonitor单元测试"""

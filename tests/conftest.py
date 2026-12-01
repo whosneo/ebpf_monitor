@@ -1,5 +1,4 @@
 #!/usr/bin/env python
-# encoding: utf-8
 """
 Pytest fixtures for eBPF monitor tests.
 
@@ -15,18 +14,9 @@ import sys
 import types
 from unittest.mock import MagicMock
 
-try:
-    import pytest
-except ImportError:
-    # pytest 未安装时允许基本 import/冒烟
-    class _DummyPytest:
-        def fixture(self, *a, **k):
-            def deco(f): return f
-            return deco
-    pytest = _DummyPytest()
+import pytest
 
-
-class MockTable(object):
+class MockTable:
     """Simple dict-backed BPF table mock supporting keys/pop/update/delete."""
 
     def __init__(self):
@@ -65,12 +55,11 @@ class MockTable(object):
     def items(self):
         return list(self._data.items())
 
-
 # 在会拉取真实 bcc 的 import 之前注入 Mock
 class MockBPF:
-    last_cflags = None  # type: ignore
-    last_text = None  # type: ignore
-    instances = []  # type: ignore
+    last_cflags = None
+    last_text = None
+    instances = []
 
     def __init__(self, *args, **kwargs):
         self._tables = {}
@@ -112,7 +101,6 @@ class MockBPF:
     def attach_uretprobe(self, *a, **k):
         self._uretprobes.append((a, k))
 
-
 # 在 src 导入前把 mock bcc 注入 sys.modules。
 # 防止双重加载（pytest 以 "conftest" 加载；测试也可能
 # "import tests.conftest"），保证 BaseMonitor 的 `from bcc import BPF`
@@ -124,23 +112,17 @@ def _install_bcc_mock():
         return getattr(existing, "BPF")
     mock_bcc = types.ModuleType("bcc")
     mock_bcc.BPF = MockBPF
-    sys.modules["bcc"] = mock_bcc
-    mock_bpfcc = types.ModuleType("bpfcc")
-    mock_bpfcc.BPF = MockBPF
-    # syscall 监控器会 `from bpfcc import syscall`；单元测试不需要真实号码表。
-    mock_bpfcc.syscall = types.SimpleNamespace(
+    mock_bcc.syscall = types.SimpleNamespace(
         syscall_name=lambda nr: "syscall_{}".format(nr)
     )
-    sys.modules["bpfcc"] = mock_bpfcc
+    sys.modules["bcc"] = mock_bcc
     return MockBPF
-
 
 _ActiveMockBPF = _install_bcc_mock()
 # 双重加载后，测试若再 import MockBPF，与已安装类对齐
 if _ActiveMockBPF is not MockBPF:
     # 优先使用首次安装的类（共享 last_cflags / instances）
     MockBPF = _ActiveMockBPF  # noqa: F811
-
 
 @pytest.fixture
 def mock_bpf():
@@ -149,7 +131,6 @@ def mock_bpf():
     MockBPF.last_cflags = None
     MockBPF.last_text = None
     return MockBPF()
-
 
 @pytest.fixture
 def monitor_context(mock_bpf):
@@ -166,7 +147,6 @@ def monitor_context(mock_bpf):
     ctx.bpf = mock_bpf
     return ctx
 
-
 @pytest.fixture
 def sample_config():
     """Default sample config for a generic monitor."""
@@ -174,7 +154,6 @@ def sample_config():
         "enabled": True,
         "interval": 2.0,
     }
-
 
 @pytest.fixture
 def full_app_context():
@@ -187,7 +166,6 @@ def full_app_context():
     app.log_manager = MagicMock()
     app.log_manager.get_logger.return_value = MagicMock()
     return app
-
 
 @pytest.fixture(autouse=True)
 def reset_registry():
@@ -203,7 +181,6 @@ def reset_registry():
     yield
     MONITOR_REGISTRY.clear()
     MONITOR_REGISTRY.update(saved)
-
 
 def make_monitor_instance(monitor_cls, context, config):
     """Helper to construct monitor bypassing some init checks."""

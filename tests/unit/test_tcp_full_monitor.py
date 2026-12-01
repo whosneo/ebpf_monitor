@@ -1,12 +1,10 @@
 #!/usr/bin/env python
-# encoding: utf-8
 """Unit tests for TcpFullMonitor - full TCP connection state tracking."""
 
 import pytest
 from unittest.mock import MagicMock
 
 from src.monitors.tcp_full_monitor import TcpFullMonitor
-
 
 class TestTcpFullMonitor:
     """TcpFullMonitor单元测试"""

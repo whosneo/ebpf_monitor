@@ -1,5 +1,4 @@
 #!/usr/bin/env python
-# encoding: utf-8
 """
 上下文切换监控器
 
@@ -17,17 +16,12 @@
 # 标准库导入
 import ctypes as ct
 
-# 兼容性导入
-try:
-    from typing import Dict, List, Any
-except ImportError:
-    from ..utils.py2_compat import Dict, List, Any
+from typing import Dict, List, Any
 
 # 本地模块导入
 from .base import BaseMonitor
 from ..utils.monitor_data_utils import MonitorDataUtils
 from ..utils.decorators import register_monitor
-
 
 # ==================== 上下文切换结构体定义 ====================
 
@@ -38,7 +32,6 @@ class ContextSwitchKey:
         ("cpu", ct.c_uint32),  # CPU编号
     ]
 
-
 class ContextSwitchValue:
     """上下文切换值"""
     _fields_ = [
@@ -48,26 +41,20 @@ class ContextSwitchValue:
         ("involuntary_count", ct.c_uint64),  # 非自愿切换次数
     ]
 
-
 # ==================== 上下文切换工具函数 ====================
 
 def calc_total_switches(data):
-    # type: (Dict[str, Any]) -> int
     """计算总切换次数"""
     return data["switch_in_count"] + data["switch_out_count"]
 
-
 def calc_voluntary_rate(data):
-    # type: (Dict[str, Any]) -> float
     """计算自愿切换比例（百分比）"""
     total = data["voluntary_count"] + data["involuntary_count"]
     if total == 0:
         return 0.0
     return (data["voluntary_count"] * 100.0) / total
 
-
 # ==================== 上下文切换监控器 ====================
-
 
 @register_monitor("context_switch")
 class ContextSwitchMonitor(BaseMonitor):
@@ -75,7 +62,7 @@ class ContextSwitchMonitor(BaseMonitor):
     
     监控进程上下文切换，统计切换频率和自愿/非自愿切换比例。
     """
-    REQUIRED_TRACEPOINTS = ['sched:sched_switch']  # type: List[str]
+    REQUIRED_TRACEPOINTS = ['sched:sched_switch']
 
     # 配置模式定义
     # min_switches: 最小切换次数过滤，低于此值的进程上下文切换统计将被忽略
@@ -114,7 +101,6 @@ class ContextSwitchMonitor(BaseMonitor):
     )
 
     def should_collect(self, key, value):
-        # type: (ContextSwitchKey, ContextSwitchValue) -> bool
         """判断是否应该收集数据"""
         total_switches = value.switch_in_count + value.switch_out_count
         if total_switches < self.min_switches:

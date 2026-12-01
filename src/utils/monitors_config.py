@@ -1,5 +1,4 @@
 #!/usr/bin/env python
-# encoding: utf-8
 """
 监控配置类
 
@@ -7,15 +6,10 @@
 避免循环导入风险。
 """
 
-# 兼容性导入
-try:
-    from typing import Dict, Any, Type
-except ImportError:
-    from .py2_compat import Dict, Any, Type
+from typing import Dict, Any, Type
 
 from ..monitors.base import BaseMonitor
 from .configs import ValidatedConfig
-
 
 class MonitorsConfig(ValidatedConfig):
     """监控配置 - 完全动态化"""
@@ -47,7 +41,6 @@ class MonitorsConfig(ValidatedConfig):
 
     @classmethod
     def _get_registered_monitors(cls):
-        # type: () -> Dict[str, Type[BaseMonitor]]
         """
         获取已注册的监控器
         
@@ -59,7 +52,6 @@ class MonitorsConfig(ValidatedConfig):
 
     @classmethod
     def validate(cls, config):
-        # type: (Dict[str, Any]) -> 'MonitorsConfig'
         """
         验证监控配置 - 动态验证所有监控器
         

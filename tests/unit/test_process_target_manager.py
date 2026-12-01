@@ -1,5 +1,4 @@
 #!/usr/bin/env python
-# encoding: utf-8
 """Unit tests for ProcessTargetManager and pid_allow resync ordering."""
 
 from unittest.mock import MagicMock
@@ -10,24 +9,20 @@ from src.utils.process_target_manager import (
     sync_pid_allow_write_then_delete,
 )
 
-
 def test_empty_targets_allow_all():
     ptm = ProcessTargetManager([], MagicMock())
     assert ptm.should_include_comm("anything") is True
     assert ptm.should_include_pid(1) is True
     assert ptm.targets_nonempty is False
 
-
 def test_nonempty_filters_comm():
     ptm = ProcessTargetManager(["trade_app", "zmb"], MagicMock())
     assert ptm.should_include_comm("trade_app") is True
     assert ptm.should_include_comm("other") is False
 
-
 def test_truncate_comm_15():
     long_name = "a" * 20
     assert len(truncate_comm(long_name)) == 15
-
 
 def test_sync_write_then_delete_order():
     table = {1: 1, 2: 1, 99: 1}
@@ -47,7 +42,6 @@ def test_sync_write_then_delete_order():
     assert not any(o == "clear" for o in ops)
     # first operation is not deleting everything
     assert not ops[0].startswith("delete:")
-
 
 def test_sync_pid_allow_map_uses_write_then_delete():
     """Drive ProcessTargetManager.sync_pid_allow_map against a mock table."""

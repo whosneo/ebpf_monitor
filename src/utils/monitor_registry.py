@@ -1,5 +1,4 @@
 #!/usr/bin/env python
-# encoding: utf-8
 """
 监控器注册管理器
 
@@ -9,18 +8,13 @@
 
 import importlib
 
-# 兼容性导入
-try:
-    from typing import Any, Dict, Type, List, TYPE_CHECKING
-except ImportError:
-    from .py2_compat import Any, Dict, Type, List, TYPE_CHECKING
+from typing import Any, Dict, Type, List, TYPE_CHECKING
 
 from ..monitors.base import BaseMonitor
 
 if TYPE_CHECKING:
     # noinspection PyUnusedImports
     from .application_context import ApplicationContext
-
 
 class MonitorRegistry:
     """
@@ -31,7 +25,6 @@ class MonitorRegistry:
     """
 
     def __init__(self, context):
-        # type: ('ApplicationContext') -> None
         """
         初始化注册管理器
         
@@ -80,7 +73,6 @@ class MonitorRegistry:
 
     @staticmethod
     def get_registered_monitors():
-        # type: () -> Dict[str, Type[BaseMonitor]]
         """
         获取已注册的监控器
         
@@ -91,7 +83,6 @@ class MonitorRegistry:
         return MONITOR_REGISTRY.copy()
 
     def get_monitor_names(self):
-        # type: () -> List[str]
         """
         获取所有已注册的监控器名称
         
@@ -101,7 +92,6 @@ class MonitorRegistry:
         return list(self.get_registered_monitors().keys())
 
     def is_monitor_registered(self, monitor_name):
-        # type: (str) -> bool
         """
         检查监控器是否已注册
         
@@ -114,7 +104,6 @@ class MonitorRegistry:
         return monitor_name in self.get_registered_monitors()
 
     def get_monitor_class(self, monitor_name):
-        # type: (str) -> Type
         """
         获取指定监控器的类
         
@@ -133,7 +122,6 @@ class MonitorRegistry:
         return registered_monitors[monitor_name]
 
     def get_statistics(self):
-        # type: () -> Dict[str, Any]
         """
         获取注册统计信息
         

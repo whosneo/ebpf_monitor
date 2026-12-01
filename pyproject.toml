@@ -1,6 +1,5 @@
 [tool.ruff]
-# Ruff 不支持 Python 2 语法目标；这里只做 py37 语法/未定义名检查。
-# Python 2.7 兼容性由 `vermin -t=2.7-` 单独守门，见 Makefile 的 py-check。
+# 目标环境为 Kylin Python 3.7；只做语法/未定义名检查。
 target-version = "py37"
 line-length = 120
 exclude = [

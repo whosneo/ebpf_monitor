@@ -1,8 +1,7 @@
 #!/usr/bin/env python
-# encoding: utf-8
 """错误分类与健康状态的稳定字符串。
 
-本模块只定义常量，不依赖 bcc / yaml，Python 2.7 与 3.x 均可导入。
+本模块只定义常量，不依赖 bcc / yaml。
 日志、get_health() 与 tools/ops 的 category 必须使用这里的值；新增值必须
 同步 docs/contracts/errors.md。
 """
@@ -109,7 +108,5 @@ STATES = (
     STATE_STOPPED,
 )
 
-
 def is_known_category(value):
-    # type: (object) -> bool
     return value in CATEGORIES

@@ -1,9 +1,7 @@
 #!/usr/bin/env python
-# encoding: utf-8
 """Unit tests for MonitorDataUtils (used by all monitors incl. nic)."""
 
 from src.utils.monitor_data_utils import MonitorDataUtils as U
-
 
 def test_latency_calc():
     assert U.calc_avg_latency_us(1000000, 1) == 1000.0

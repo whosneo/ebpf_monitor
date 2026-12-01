@@ -1,5 +1,4 @@
 #!/usr/bin/env python
-# encoding: utf-8
 """
 系统调用监控器
 
@@ -15,29 +14,17 @@
 - 分析系统调用的分类分布（文件IO、网络、内存等）
 """
 
-# 兼容性导入
-try:
-    from enum import Enum
-except ImportError:
-    from ..utils.py2_compat import Enum
-try:
-    from typing import Dict, List, Any
-except ImportError:
-    from ..utils.py2_compat import Dict, List, Any
+from enum import Enum
+from typing import Dict, List, Any
 
 # 第三方库导入
-try:
-    # noinspection PyUnresolvedReferences
-    from bpfcc import syscall  # pyright: ignore[reportMissingImports]
-except ImportError:
-    from bcc import syscall  # pyright: ignore[reportMissingImports]
+from bcc import syscall
 
 # 本地模块导入
 from .base import BaseMonitor
 from ..utils.decorators import register_monitor
 
 # 系统调用分类映射（基于 x86_64 架构）
-# 使用字符串作为键以避免Python 2 Enum兼容性问题
 _SYSCALL_CATEGORIES_MAP = {
     "file_io": {
         # 基础文件操作
@@ -273,7 +260,6 @@ _SYSCALL_CATEGORIES_MAP = {
     }
 }
 
-
 class SyscallCategory(Enum):
     """系统调用分类枚举"""
     FILE_IO = "file_io"
@@ -287,18 +273,16 @@ class SyscallCategory(Enum):
 
     @classmethod
     def classify(cls, syscall_nr):
-        # type: (int) -> SyscallCategory
         """对系统调用进行分类"""
         for category_str, syscall_numbers in _SYSCALL_CATEGORIES_MAP.items():
             if syscall_nr in syscall_numbers:
                 return getattr(cls, category_str.upper())
         return cls.UNKNOWN
 
-
 @register_monitor("syscall")
 class SyscallMonitor(BaseMonitor):
     """系统调用监控器"""
-    REQUIRED_TRACEPOINTS = [  # type: List[str]
+    REQUIRED_TRACEPOINTS = [
         "raw_syscalls:sys_exit"
     ]
 

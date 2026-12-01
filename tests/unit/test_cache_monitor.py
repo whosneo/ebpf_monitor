@@ -1,12 +1,10 @@
 #!/usr/bin/env python
-# encoding: utf-8
 """Unit tests for CacheMissMonitor - cache miss statistics."""
 
 import pytest
 from unittest.mock import MagicMock
 
 from src.monitors.cache_miss import CacheMissMonitor
-
 
 class TestCacheMissMonitor:
     """CacheMissMonitor单元测试"""

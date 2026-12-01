@@ -1,5 +1,4 @@
 #!/usr/bin/env python
-# encoding: utf-8
 """内存压力监控器
 
 使用 kmem tracepoint 或 page_fault monitor 扩展，
@@ -14,7 +13,6 @@ import time
 from .base import BaseMonitor
 from ..utils.decorators import register_monitor
 from ..utils.monitor_data_utils import MonitorDataUtils
-
 
 @register_monitor("memory_pressure")
 class MemoryPressureMonitor(BaseMonitor):

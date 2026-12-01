@@ -1,5 +1,4 @@
 #!/usr/bin/env python
-# encoding: utf-8
 """
 按进程名目标管理器（ProcessTargetManager）
 
@@ -10,18 +9,12 @@
 import os
 import time
 
-try:
-    from typing import Any, Dict, List, Optional, Set
-except ImportError:
-    from .py2_compat import Any, Dict, List, Optional, Set  # type: ignore
-
+from typing import Any, Dict, List, Optional, Set
 
 # 内核 TASK_COMM_LEN 为 16，comm 最多 15 有效字符 + NUL
 COMM_MAX_LEN = 15
 
-
 def truncate_comm(name):
-    # type: (Any) -> str
     """将配置进程名截断到内核 comm 匹配长度。"""
     if name is None:
         return ""
@@ -32,9 +25,7 @@ def truncate_comm(name):
         return s[:COMM_MAX_LEN]
     return s
 
-
 def decode_comm(comm):
-    # type: (Any) -> str
     """解码 BPF/key 中的 comm 字段为 str。"""
     if isinstance(comm, bytes):
         return comm.decode("utf-8", errors="replace").rstrip("\x00")
@@ -42,68 +33,59 @@ def decode_comm(comm):
         return ""
     return str(comm).rstrip("\x00")
 
-
-class ProcessTargetManager(object):
+class ProcessTargetManager:
     """按进程名维护 PID 集合，并同步 pid_allow map。"""
 
     def __init__(self, process_names, logger, match_mode="comm", refresh_interval_s=5.0):
-        # type: (List[str], Any, str, float) -> None
         self.logger = logger
         self.match_mode = match_mode or "comm"
         self.refresh_interval_s = float(refresh_interval_s)
         names = process_names or []
-        self._target_comms = set()  # type: Set[str]
+        self._target_comms = set()
         for n in names:
             t = truncate_comm(n)
             if t:
                 self._target_comms.add(t)
-        self._pids = set()  # type: Set[int]
-        self._last_refresh = 0.0  # type: float
+        self._pids = set()
+        self._last_refresh = 0.0
         if self._target_comms:
             self.refresh()
 
     @property
     def targets_nonempty(self):
-        # type: () -> bool
         return bool(self._target_comms)
 
     def get_target_comms(self):
-        # type: () -> List[str]
         return list(self._target_comms)
 
     def should_include_comm(self, comm):
-        # type: (Any) -> bool
         """空目标列表 → True（全部允许）。"""
         if not self._target_comms:
             return True
         return truncate_comm(decode_comm(comm)) in self._target_comms
 
     def should_include_pid(self, pid):
-        # type: (int) -> bool
         if not self._target_comms:
             return True
         self._maybe_refresh()
         return int(pid) in self._pids
 
     def get_pids(self):
-        # type: () -> List[int]
         self._maybe_refresh()
         return list(self._pids)
 
     def _maybe_refresh(self):
-        # type: () -> None
         now = time.time()
         if now - self._last_refresh >= self.refresh_interval_s:
             self.refresh()
 
     def refresh(self):
-        # type: () -> None
         """扫描 /proc，更新 self._pids。"""
         self._last_refresh = time.time()
         if not self._target_comms:
             self._pids = set()
             return
-        pids = set()  # type: Set[int]
+        pids = set()
         try:
             for entry in os.listdir("/proc"):
                 if not entry.isdigit():
@@ -133,7 +115,6 @@ class ProcessTargetManager(object):
         self._pids = pids
 
     def sync_pid_allow_map(self, bpf, map_name="pid_allow"):
-        # type: (Any, str) -> None
         """
         写新后删旧同步 pid_allow（禁止 clear-first）。
 
@@ -206,7 +187,6 @@ class ProcessTargetManager(object):
 
     @staticmethod
     def _as_key(table, pid):
-        # type: (Any, int) -> Any
         """尽量构造与 table.Key 兼容的 key。"""
         Key = getattr(table, "Key", None)
         if Key is not None:
@@ -221,7 +201,6 @@ class ProcessTargetManager(object):
 
     @staticmethod
     def _as_val(table, value):
-        # type: (Any, int) -> Any
         Leaf = getattr(table, "Leaf", None)
         if Leaf is not None:
             try:
@@ -233,9 +212,7 @@ class ProcessTargetManager(object):
                 return value
         return value
 
-
 def sync_pid_allow_write_then_delete(table, new_pids, ops_log=None):
-    # type: (Any, Set[int], Optional[List[str]]) -> List[str]
     """
     纯算法辅助：对 mock map 执行写新后删旧，记录操作序。
 

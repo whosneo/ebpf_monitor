@@ -1,5 +1,4 @@
 #!/usr/bin/env python
-# encoding: utf-8
 """
 用户态函数监控器（ufunc）
 
@@ -9,15 +8,9 @@ BCC attach_uprobe / attach_uretprobe，统计聚合模式。
 
 import os
 
-try:
-    from pathlib import Path
-except ImportError:
-    from ..utils.py2_compat import Path
+from pathlib import Path
 
-try:
-    from typing import Dict, List, Any, Optional
-except ImportError:
-    from ..utils.py2_compat import Dict, List, Any, Optional
+from typing import Dict, List, Any, Optional
 
 from .base import BaseMonitor
 from ..utils.monitor_data_utils import MonitorDataUtils
@@ -25,7 +18,6 @@ from ..utils.decorators import register_monitor
 from ..utils.process_target_manager import ProcessTargetManager, decode_comm
 from ..utils.config_validator import ConfigValidator
 from ..utils.error_taxonomy import BCC_IMPORT_FAILED
-
 
 @register_monitor("ufunc")
 class UfuncMonitor(BaseMonitor):
@@ -82,7 +74,6 @@ class UfuncMonitor(BaseMonitor):
     )
 
     def _validate_requirements(self):
-        # type: () -> None
         """检查 BCC 是否具备 uprobe API；不可用时记状态，load 软失败。"""
         self._uprobe_available = True
         try:
@@ -99,22 +90,20 @@ class UfuncMonitor(BaseMonitor):
             self.logger.debug("ufunc: bcc import failed: %s", error)
 
     def _initialize(self, config):
-        # type: (Dict[str, Any]) -> None
         self.target_processes = list(config.get("target_processes") or [])
         self.targets = list(config.get("targets") or [])
         self.probe_limit = int(config.get("probe_limit") or 32)
         self.resolve_from_pid = bool(config.get("resolve_from_pid", True))
         self._ptm = ProcessTargetManager(self.target_processes, self.logger)
         self._pid_filter_enabled = bool(self._ptm.targets_nonempty)
-        self._func_id_to_name = {}  # type: Dict[int, str]
-        self._attach_specs = []  # type: List[Dict[str, Any]]
+        self._func_id_to_name = {}
+        self._attach_specs = []
         self.attached_count = 0
         self.waiting_for_process = False
         self.uprobe_unavailable = False
         self._build_attach_specs()
 
     def _build_attach_specs(self):
-        # type: () -> None
         """从配置构建 attach 规格（占位符号，运维填写）。"""
         specs = []
         func_id = 0
@@ -147,17 +136,14 @@ class UfuncMonitor(BaseMonitor):
         self._attach_specs = specs
 
     def _pid_filter_targets_nonempty(self):
-        # type: () -> bool
         return bool(getattr(self, "_pid_filter_enabled", False))
 
     def get_extra_cflags(self):
-        # type: () -> List[str]
         if self._pid_filter_targets_nonempty():
             return ["-DENABLE_PID_FILTER=1"]
         return []
 
     def get_ebpf_code(self):
-        # type: () -> str
         template_code = super(UfuncMonitor, self).get_ebpf_code()
         probe_functions = ""
         for spec in self._attach_specs:
@@ -183,7 +169,6 @@ int trace_ufunc_entry_{fid}(struct pt_regs *ctx) {{
         return template_code.replace("PROBE_FUNCTIONS", probe_functions)
 
     def _resolve_attach_specs(self):
-        # type: () -> List[Dict[str, Any]]
         """解析可挂载的规格列表（binary 文件存在时）。"""
         # 规格为空时从配置重建（运维补全配置或进程出现后重试）
         if not self._attach_specs:
@@ -201,7 +186,6 @@ int trace_ufunc_entry_{fid}(struct pt_regs *ctx) {{
         return resolved
 
     def load_ebpf_program(self):
-        # type: () -> bool
         """
         软失败 / 软等待（设计 4.3.2）：
         - 无 binary / 进程时返回 True、attached_count=0、waiting_for_process=True，
@@ -234,7 +218,6 @@ int trace_ufunc_entry_{fid}(struct pt_regs *ctx) {{
         return True
 
     def _retry_load_attach(self):
-        # type: () -> None
         """处于 waiting_for_process 时，每个周期重试解析路径并 load/attach。"""
         if self.attached_count > 0 and self.bpf is not None:
             self.waiting_for_process = False
@@ -265,7 +248,6 @@ int trace_ufunc_entry_{fid}(struct pt_regs *ctx) {{
             self.logger.warning("ufunc: 重试 load/attach 失败: {}".format(e))
 
     def _resolve_binary_from_pid(self):
-        # type: () -> Optional[str]
         self._ptm.refresh()
         pids = self._ptm.get_pids()
         for pid in pids:
@@ -277,20 +259,17 @@ int trace_ufunc_entry_{fid}(struct pt_regs *ctx) {{
         return None
 
     def _sync_pid_allow(self):
-        # type: () -> None
         if self._pid_filter_targets_nonempty() and self.bpf is not None:
             self._ptm.refresh()
             self._ptm.sync_pid_allow_map(self.bpf, "pid_allow")
 
     def _on_collect_tick(self):
-        # type: () -> None
         """运行时刷新 pid_allow，并在软等待时重试 attach。"""
         if self.waiting_for_process or self.attached_count == 0:
             self._retry_load_attach()
         self._sync_pid_allow()
 
     def _configure_ebpf_program(self):
-        # type: () -> None
         if self.bpf is None:
             return
         self._sync_pid_allow()
@@ -329,7 +308,6 @@ int trace_ufunc_entry_{fid}(struct pt_regs *ctx) {{
             return
 
     def _normalize_stat_row(self, stat_data, record_type):
-        # type: (Dict[str, Any], str) -> Dict[str, Any]
         out = dict(stat_data)
         out["comm"] = decode_comm(out.get("comm", ""))
         fid = int(out.get("func_id") or 0)
@@ -345,11 +323,9 @@ int trace_ufunc_entry_{fid}(struct pt_regs *ctx) {{
         return out
 
     def should_collect(self, key, value):
-        # type: (Any, Any) -> bool
         return self._ptm.should_include_comm(getattr(key, "comm", b""))
 
     def get_health(self):
-        # type: () -> Dict[str, Any]
         h = super(UfuncMonitor, self).get_health()
         h["waiting_for_process"] = getattr(self, "waiting_for_process", False)
         h["uprobe_unavailable"] = getattr(self, "uprobe_unavailable", False)

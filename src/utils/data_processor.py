@@ -1,5 +1,4 @@
 #!/usr/bin/env python
-# encoding: utf-8
 """
 数据处理工具类，提供通用的数据处理方法
 """
@@ -9,19 +8,13 @@ import time
 import struct
 import ctypes as ct
 
-# 兼容性导入
-try:
-    from typing import Union, Dict, Any, List, Tuple
-except ImportError:
-    from .py2_compat import Union, Dict, Any, List, Tuple
-
+from typing import Union, Dict, Any, List, Tuple
 
 class DataProcessor:
     """数据处理工具类，提供通用的数据处理方法"""
 
     @staticmethod
     def decode_bytes(value):
-        # type: (Union[bytes, str]) -> str
         """统一字节字符串解码处理"""
         if isinstance(value, bytes):
             return value.decode('utf-8', errors='ignore').rstrip('\x00')
@@ -30,19 +23,16 @@ class DataProcessor:
 
     @staticmethod
     def format_timestamp(timestamp, fmt='%Y-%m-%d %H:%M:%S'):
-        # type: (float, str) -> str
         """统一时间格式化"""
         return time.strftime(fmt, time.localtime(timestamp))
 
     @staticmethod
     def format_time_prefix(timestamp):
-        # type: (float) -> str
         """格式化控制台时间前缀"""
         return time.strftime('%H:%M:%S', time.localtime(timestamp))
 
     @staticmethod
     def format_size(size):
-        # type: (int) -> str
         """格式化数据大小"""
         if size < 1024:
             return "{}B".format(size)
@@ -53,7 +43,6 @@ class DataProcessor:
 
     @staticmethod
     def get_display_name(raw_name, fallback='unknown'):
-        # type: (str, str) -> str
         """获取显示名称，处理空值和特殊值"""
         if not raw_name or raw_name in ('(null)', 'unknown'):
             return '<{}>'.format(fallback)
@@ -61,7 +50,6 @@ class DataProcessor:
 
     @staticmethod
     def struct_to_dict(struct):
-        # type: (Any) -> Dict[str, Any]
         """
         将ctypes结构体转换为字典
         
@@ -74,7 +62,7 @@ class DataProcessor:
         Returns:
             Dict[str, Any]: 包含结构体所有字段的字典
         """
-        result = {}  # type: Dict[str, Any]
+        result = {}
 
         # 检查是否有_fields_属性（ctypes结构体特征）
         if not hasattr(struct, '_fields_'):
@@ -94,7 +82,6 @@ class DataProcessor:
 
     @staticmethod
     def parse_event_data(data, size, fields):
-        # type: (int, int, List[Tuple[str, str, int]]) -> Dict[str, Any]
         """
         从BPF事件指针解析数据
         
@@ -117,7 +104,7 @@ class DataProcessor:
             ]
             result = parse_event_data(data_ptr, size, fields)
         """
-        result = {}  # type: Dict[str, Any]
+        result = {}
 
         try:
             # 从指针读取原始字节数据

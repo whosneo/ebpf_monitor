@@ -1,5 +1,4 @@
 #!/usr/bin/env python
-# encoding: utf-8
 """
 控制台写入器
 
@@ -10,21 +9,15 @@
 import sys
 import threading
 
-# 兼容性导入
-try:
-    from typing import Dict, Any, List, TYPE_CHECKING
-except ImportError:
-    from .py2_compat import Dict, Any, List, TYPE_CHECKING
+from typing import Dict, Any, List, TYPE_CHECKING
 
 if TYPE_CHECKING:
     from ..monitors.base import BaseMonitor
 
-
-class ConsoleWriter(object):
+class ConsoleWriter:
     """控制台写入器 - 管理控制台输出的格式化和线程安全"""
 
     def __init__(self, logger):
-        # type: (object) -> None
         """
         初始化控制台写入器
         
@@ -33,10 +26,9 @@ class ConsoleWriter(object):
         """
         self.logger = logger
         self.console_lock = threading.Lock()
-        self.header_printed = {}  # type: Dict[str, bool]
+        self.header_printed = {}
 
     def write_batch(self, monitor_type, data, monitors):
-        # type: (str, List[Dict[str, Any]], Dict[str, 'BaseMonitor']) -> None
         """
         批量输出到控制台
         
@@ -57,7 +49,7 @@ class ConsoleWriter(object):
                     self.logger.error("控制台表头输出失败 {}: {}".format(monitor_type, e))
 
             # 批量输出事件
-            for data_item in data:  # type: Dict[str, Any]
+            for data_item in data:
                 try:
                     console_output = monitors[monitor_type].format_for_console(data_item)
                     print(console_output)
@@ -66,16 +58,13 @@ class ConsoleWriter(object):
                     self.logger.error("控制台输出失败 {}: {}".format(monitor_type, e))
 
     def reset_header(self, monitor_type):
-        # type: (str) -> None
         """重置指定监控器的表头打印状态"""
         self.header_printed[monitor_type] = False
 
     def remove_header(self, monitor_type):
-        # type: (str) -> None
         """移除指定监控器的表头状态"""
         self.header_printed.pop(monitor_type, None)
 
     def cleanup(self):
-        # type: () -> None
         """清理控制台写入器资源"""
         self.header_printed.clear()

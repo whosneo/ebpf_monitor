@@ -1,5 +1,4 @@
 #!/usr/bin/env python
-# encoding: utf-8
 """
 BIO监控器（Block IO Monitor）
 
@@ -19,17 +18,12 @@ BIO监控器（Block IO Monitor）
 模式：STATISTICAL（统计聚合）
 """
 
-# 兼容性导入
-try:
-    from typing import Dict, List, Any
-except ImportError:
-    from ..utils.py2_compat import Dict, List, Any
+from typing import Dict, List, Any
 
 # 本地模块导入
 from .base import BaseMonitor
 from ..utils.monitor_data_utils import MonitorDataUtils
 from ..utils.decorators import register_monitor
-
 
 # ==================== BIO常量定义 ====================
 
@@ -43,9 +37,7 @@ IO_TYPE_METADATA = 0x20  # M: Metadata
 IO_TYPE_READAHEAD = 0x40 # A: Read-ahead
 IO_TYPE_NONE = 0x80      # N: None (barrier/flush without data)
 
-
 def io_type_to_str(io_type):
-    # type: (int) -> str
     """将IO类型转换为字符串"""
     types = []
     if io_type & IO_TYPE_READ:
@@ -66,27 +58,19 @@ def io_type_to_str(io_type):
         types.append("SYNC")
     return "|".join(types) if types else "UNKNOWN"
 
-
 def is_read(io_type):
-    # type: (int) -> bool
     """判断是否为读操作"""
     return bool(io_type & IO_TYPE_READ)
 
-
 def is_write(io_type):
-    # type: (int) -> bool
     """判断是否为写操作"""
     return bool(io_type & IO_TYPE_WRITE)
 
-
 def is_sync(io_type):
-    # type: (int) -> bool
     """判断是否为同步操作"""
     return bool(io_type & IO_TYPE_SYNC)
 
-
 # ==================== BIO监控器 ====================
-
 
 @register_monitor("bio")
 class BioMonitor(BaseMonitor):
@@ -95,7 +79,7 @@ class BioMonitor(BaseMonitor):
     监控Block层IO操作，统计读写次数、字节数和延迟。
     使用 MonitorDataUtils 进行通用的数据处理和格式化。
     """
-    REQUIRED_TRACEPOINTS = [  # type: List[str]
+    REQUIRED_TRACEPOINTS = [
         'block:block_rq_issue',
         'block:block_rq_complete'
     ]
@@ -140,7 +124,6 @@ class BioMonitor(BaseMonitor):
     )
 
     def should_collect(self, key, value):
-        # type: (Any, Any) -> bool
         """判断是否应该收集数据"""
         avg_ns = value.total_ns / value.count if value.count > 0 else 0
         if self.min_latency_us > 0:

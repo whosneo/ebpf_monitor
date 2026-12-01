@@ -1,5 +1,4 @@
 #!/usr/bin/env python
-# encoding: utf-8
 """
 eBPF性能监控工具 - 主程序入口
 
@@ -20,12 +19,7 @@ import logging
 import os
 import sys
 import time
-
-# 兼容性导入
-try:
-    from typing import List
-except ImportError:
-    from src.utils.py2_compat import List
+from typing import List
 
 # 本地模块导入
 from src.utils.application_context import ApplicationContext
@@ -33,9 +27,7 @@ from src.utils.application_context import ApplicationContext
 # 必要目录
 REQUIRED_DIRS = ["src", "src/ebpf", "src/monitors", "src/utils", "config", "logs", "temp", "output"]
 
-
 def get_version_info():
-    # type: () -> str
     """获取版本信息，支持多种来源的容错处理
 
     总是返回一个字符串，避免 argparse 在创建 parser 时拿到 None。
@@ -53,9 +45,7 @@ def get_version_info():
     # 明确的回退值，确保返回字符串
     return "eBPF监控工具 v1.0.0"
 
-
 def parse_arguments():
-    # type: () -> argparse.Namespace
     """解析命令行参数"""
     parser = argparse.ArgumentParser(
         description="eBPF性能监控工具",
@@ -115,9 +105,7 @@ def parse_arguments():
     )
     return parser.parse_args()
 
-
 def handle_daemon_commands(args, context):
-    # type: (argparse.Namespace, ApplicationContext) -> None
     """
     处理守护进程相关命令（查询状态、停止）
     
@@ -144,9 +132,7 @@ def handle_daemon_commands(args, context):
             sys.stderr.write("守护进程停止失败\n")
             sys.exit(1)
 
-
 def validate_selected_monitors(args, monitor_registry, logger):
-    # type: (argparse.Namespace, object, object) -> List[str]
     """
     解析并验证用户指定的监控器列表
     
@@ -170,9 +156,7 @@ def validate_selected_monitors(args, monitor_registry, logger):
             sys.exit(1)
     return selected
 
-
 def run_monitoring(args, context, selected_monitors):
-    # type: (argparse.Namespace, ApplicationContext, List[str]) -> None
     """
     运行监控主循环
     
@@ -232,7 +216,6 @@ def run_monitoring(args, context, selected_monitors):
         # 清理资源
         if ebpf_monitor is not None:
             ebpf_monitor.cleanup()
-
 
 if __name__ == "__main__":
     """主函数"""

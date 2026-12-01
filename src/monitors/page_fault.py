@@ -1,5 +1,4 @@
 #!/usr/bin/env python
-# encoding: utf-8
 """
 页面错误监控器
 
@@ -18,16 +17,11 @@
 模式：STATISTICAL（统计聚合）
 """
 
-# 兼容性导入
-try:
-    from typing import Dict, List, Any
-except ImportError:
-    from ..utils.py2_compat import Dict, List, Any
+from typing import Dict, List, Any
 
 # 本地模块导入
 from .base import BaseMonitor
 from ..utils.decorators import register_monitor
-
 
 # ==================== 页面错误常量定义 ====================
 
@@ -37,9 +31,7 @@ FAULT_TYPE_MAJOR = 0x2  # 主要页面错误（页面不在内存，需要加载
 FAULT_TYPE_WRITE = 0x4  # 写错误（写访问导致的错误）
 FAULT_TYPE_USER = 0x8   # 用户空间错误（用户模式访问）
 
-
 def fault_type_to_str(fault_type):
-    # type: (int) -> str
     """获取错误类型字符串（显式显示所有维度）"""
     types = []
 
@@ -65,33 +57,23 @@ def fault_type_to_str(fault_type):
 
     return "|".join(types)
 
-
 def is_major_fault(fault_type):
-    # type: (int) -> bool
     """是否为主要页面错误"""
     return bool(fault_type & FAULT_TYPE_MAJOR)
 
-
 def is_minor_fault(fault_type):
-    # type: (int) -> bool
     """是否为次要页面错误"""
     return bool(fault_type & FAULT_TYPE_MINOR)
 
-
 def is_write_fault(fault_type):
-    # type: (int) -> bool
     """是否为写错误"""
     return bool(fault_type & FAULT_TYPE_WRITE)
 
-
 def is_user_fault(fault_type):
-    # type: (int) -> bool
     """是否为用户空间错误"""
     return bool(fault_type & FAULT_TYPE_USER)
 
-
 # ==================== PageFault监控器 ====================
-
 
 @register_monitor("page_fault")
 class PageFaultMonitor(BaseMonitor):
@@ -99,13 +81,12 @@ class PageFaultMonitor(BaseMonitor):
     
     监控页面错误，统计错误类型分布和NUMA节点分布。
     """
-    REQUIRED_TRACEPOINTS = [  # type: List[str]
+    REQUIRED_TRACEPOINTS = [
         "exceptions:page_fault_user",
         "exceptions:page_fault_kernel"
     ]
 
     def _get_numa_node(self, cpu):
-        # type: (int) -> int
         """根据CPU编号获取NUMA节点"""
         return self.cpu_to_numa.get(cpu, -1)
 
@@ -131,9 +112,8 @@ class PageFaultMonitor(BaseMonitor):
     )
 
     def _initialize(self, config):
-        # type: (Dict[str, Any]) -> None
         """初始化页面错误监控器"""
-        self.cpu_to_numa = {}  # type: Dict[int, int]
+        self.cpu_to_numa = {}
         self._init_numa_mapping()
 
     def _init_numa_mapping(self):

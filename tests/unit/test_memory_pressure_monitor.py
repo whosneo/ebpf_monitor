@@ -1,12 +1,10 @@
 #!/usr/bin/env python
-# encoding: utf-8
 """Unit tests for MemoryPressureMonitor - memory pressure statistics."""
 
 import pytest
 from unittest.mock import MagicMock
 
 from src.monitors.memory_pressure import MemoryPressureMonitor
-
 
 class TestMemoryPressureMonitor:
     """MemoryPressureMonitor单元测试"""

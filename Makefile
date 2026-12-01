@@ -15,11 +15,10 @@ setup:
 	.venv/bin/python -m pip install --upgrade pip
 	.venv/bin/python -m pip install -r requirements-dev.txt -r requirements-lint.txt
 
-# Ruff 只做 py37 语法/未定义名；vermin 守 Python 2.7 语法兼容。
-# 排除项对应 src/utils/py2_compat.py 的显式 fallback（typing/pathlib/enum/abc.ABC）。
+# Ruff 做 py37 语法/未定义名；vermin 守 Python 3.7 语法下限。
 py-check:
 	$(RUFF) check .
-	$(VERMIN) -t=2.7- --no-tips --exclude typing --exclude pathlib --exclude enum --exclude abc.ABC --violations src main.py
+	$(VERMIN) -t=3.7- --no-tips --violations src main.py
 
 # basedpyright 需要 Python 3.10+；Kylin 3.7 不执行。配置见 pyproject.toml。
 typecheck:

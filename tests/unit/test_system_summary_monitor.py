@@ -1,12 +1,10 @@
 #!/usr/bin/env python
-# encoding: utf-8
 """Unit tests for SystemSummaryMonitor - system-wide aggregated metrics."""
 
 import pytest
 from unittest.mock import MagicMock
 
 from src.monitors.system_summary import SystemSummaryMonitor
-
 
 class TestSystemSummaryMonitor:
     """SystemSummaryMonitor单元测试"""

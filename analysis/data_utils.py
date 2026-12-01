@@ -1,5 +1,4 @@
 #!/usr/bin/env python
-# encoding: utf-8
 """
 数据处理工具函数
 提供时间戳处理、数据清洗、文件操作等基础功能
@@ -15,7 +14,6 @@ import pandas as pd
 # 配置日志
 logging.basicConfig(level=logging.DEBUG, format='%(asctime)s - %(levelname)s - %(message)s')
 logger = logging.getLogger(__name__)
-
 
 def parse_timestamp(timestamp_str):
     """
@@ -44,7 +42,6 @@ def parse_timestamp(timestamp_str):
             logger.warning("无法解析时间戳: {}".format(timestamp_str))
             return None
 
-
 def extract_date(timestamp_str):
     """
     从时间戳中提取日期字符串 (YYYYMMDD格式)
@@ -59,7 +56,6 @@ def extract_date(timestamp_str):
     if dt:
         return dt.strftime('%Y%m%d')
     return None
-
 
 def get_monitor_type(filename):
     """
@@ -77,7 +73,6 @@ def get_monitor_type(filename):
     if match:
         return match.group(1)
     return None
-
 
 def scan_output_files(output_dir, monitor_type=None):
     """
@@ -113,7 +108,6 @@ def scan_output_files(output_dir, monitor_type=None):
         return sorted(files_by_monitor.get(monitor_type, []))
 
     return files_by_monitor
-
 
 def safe_read_csv(filepath, chunk_size=10000):
     """
@@ -207,7 +201,6 @@ def safe_read_csv(filepath, chunk_size=10000):
     logger.warning("所有标准方法都失败，尝试手动解析: {}".format(filepath))
     return manual_parse_csv(filepath)
 
-
 def manual_parse_csv(filepath):
     """
     手动解析CSV文件，处理严重格式问题
@@ -285,7 +278,6 @@ def manual_parse_csv(filepath):
     except Exception as e:
         logger.error("手动解析文件失败 {}: {}".format(filepath, e))
         return pd.DataFrame()
-
 
 def get_date_range_from_files(files):
     """

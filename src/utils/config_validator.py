@@ -1,5 +1,4 @@
 #!/usr/bin/env python
-# encoding: utf-8
 """
 通用配置验证框架
 
@@ -14,14 +13,9 @@
     ConfigValidator.validate_bool(config.get("show_errors_only"), "show_errors_only")
 """
 
-# 兼容性导入
-try:
-    from typing import Dict, Any, List, Optional, Union
-except ImportError:
-    from .py2_compat import Dict, Any, List, Optional, Union
+from typing import Dict, Any, List, Optional, Union
 
-
-class ConfigValidator(object):
+class ConfigValidator:
     """
     通用配置验证器
     
@@ -31,7 +25,6 @@ class ConfigValidator(object):
 
     @staticmethod
     def validate_required(config, required_fields):
-        # type: (Dict[str, Any], List[str]) -> None
         """
         验证配置中是否包含所有必需字段
         
@@ -62,7 +55,6 @@ class ConfigValidator(object):
 
     @staticmethod
     def validate_type(value, expected_type, field_name):
-        # type: (Any, Union[type, tuple], str) -> None
         """
         验证字段类型
         
@@ -84,7 +76,6 @@ class ConfigValidator(object):
 
     @staticmethod
     def validate_int(value, field_name, min_val=None, max_val=None):
-        # type: (Any, str, Optional[int], Optional[int]) -> None
         """
         验证整数字段
         
@@ -111,7 +102,6 @@ class ConfigValidator(object):
 
     @staticmethod
     def validate_float(value, field_name, min_val=None, max_val=None):
-        # type: (Any, str, Optional[float], Optional[float]) -> None
         """
         验证浮点数字段
         
@@ -138,7 +128,6 @@ class ConfigValidator(object):
 
     @staticmethod
     def validate_bool(value, field_name):
-        # type: (Any, str) -> None
         """
         验证布尔字段
         
@@ -153,7 +142,6 @@ class ConfigValidator(object):
 
     @staticmethod
     def validate_string(value, field_name, min_length=None, max_length=None, allowed_values=None):
-        # type: (Any, str, Optional[int], Optional[int], Optional[List[str]]) -> None
         """
         验证字符串字段
         
@@ -188,7 +176,6 @@ class ConfigValidator(object):
 
     @staticmethod
     def validate_list(value, field_name, min_length=None, max_length=None, item_type=None):
-        # type: (Any, str, Optional[int], Optional[int], Optional[type]) -> None
         """
         验证列表字段
         
@@ -225,7 +212,6 @@ class ConfigValidator(object):
 
     @staticmethod
     def validate_dict(value, field_name, required_keys=None, optional_keys=None):
-        # type: (Any, str, Optional[List[str]], Optional[List[str]]) -> None
         """
         验证字典字段
         
@@ -249,7 +235,6 @@ class ConfigValidator(object):
 
     @staticmethod
     def validate_dict_values(value, field_name, value_type):
-        # type: (Dict[str, Any], str, type) -> None
         """
         验证字典所有值的类型
         
@@ -271,7 +256,6 @@ class ConfigValidator(object):
 
     @staticmethod
     def validate_schema(config, schema):
-        # type: (Dict[str, Any], Dict[str, Dict[str, Any]]) -> None
         """
         根据模式验证配置
         
@@ -338,7 +322,6 @@ class ConfigValidator(object):
 
     @staticmethod
     def merge_with_defaults(config, defaults):
-        # type: (Dict[str, Any], Dict[str, Any]) -> Dict[str, Any]
         """
         将配置与默认值合并
         
@@ -356,7 +339,6 @@ class ConfigValidator(object):
 
     @staticmethod
     def extract_defaults_from_schema(schema):
-        # type: (Dict[str, Dict[str, Any]]) -> Dict[str, Any]
         """
         从模式中提取默认值
         

@@ -1,18 +1,10 @@
 #!/usr/bin/env python
-# encoding: utf-8
 """
 监控器工厂 - 负责创建和配置监控器实例
 """
 
-# 兼容性导入
-try:
-    from pathlib import Path
-except ImportError:
-    from .py2_compat import Path
-try:
-    from typing import TYPE_CHECKING, Type, Dict, Any
-except ImportError:
-    from .py2_compat import TYPE_CHECKING, Type, Dict, Any
+from pathlib import Path
+from typing import TYPE_CHECKING, Type, Dict, Any
 
 from .monitor_context import MonitorContext
 
@@ -20,8 +12,7 @@ if TYPE_CHECKING:
     from .application_context import ApplicationContext
     from ..monitors.base import BaseMonitor
 
-
-class MonitorFactory(object):
+class MonitorFactory:
     """
     监控器工厂类
     
@@ -38,7 +29,6 @@ class MonitorFactory(object):
     """
 
     def __init__(self, context):
-        # type: (ApplicationContext) -> None
         """
         初始化监控器工厂
         
@@ -54,7 +44,6 @@ class MonitorFactory(object):
         self.logger.debug("监控器工厂初始化完成")
 
     def _prepare_shared_resources(self):
-        # type: () -> None
         """准备所有监控器共享的资源"""
         # eBPF程序目录
         self.ebpf_dir = self.context.config_manager.get_ebpf_dir()
@@ -66,7 +55,6 @@ class MonitorFactory(object):
         self.logger.debug("eBPF编译标志: {}".format(self.compile_flags))
 
     def create_monitor(self, monitor_class, monitor_type, config):
-        # type: (Type[BaseMonitor], str, Dict[str, Any]) -> BaseMonitor
         """
         创建监控器实例
         
@@ -113,7 +101,6 @@ class MonitorFactory(object):
         return monitor
 
     def get_shared_resources_info(self):
-        # type: () -> Dict[str, Any]
         """
         获取共享资源信息(用于调试)
         

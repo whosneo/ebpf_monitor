@@ -1,5 +1,4 @@
 #!/usr/bin/env python
-# encoding: utf-8
 """
 配置管理器
 
@@ -11,15 +10,8 @@
 import sys
 import threading
 
-# 兼容性导入
-try:
-    from typing import Dict
-except ImportError:
-    from .py2_compat import Dict
-try:
-    from pathlib import Path
-except ImportError:
-    from .py2_compat import Path
+from typing import Dict
+from pathlib import Path
 
 # 第三方库导入
 import yaml
@@ -28,12 +20,10 @@ import yaml
 from .configs import AppConfig, LogConfig, OutputConfig, ValidatedConfig
 from .monitors_config import MonitorsConfig
 
-
 class ConfigManager:
     """配置管理器"""
 
     def __init__(self, config_file="config/monitor_config.yaml"):
-        # type: (str) -> None
         """
         初始化配置管理器
 
@@ -43,7 +33,6 @@ class ConfigManager:
         self._setup_config_manager(config_file)
 
     def _setup_config_manager(self, config_file):
-        # type: (str) -> None
         """
         初始化配置管理器，加载配置文件
 
@@ -97,12 +86,11 @@ class ConfigManager:
                         sys.stdout.write("配置文件为空，使用默认配置\n")
             else:
                 sys.stdout.write("配置文件不存在: {}，使用默认配置\n".format(config_path))
-        except (OSError, IOError) as e:
-            # Python 2.7 compatibility - PermissionError doesn't exist
-            if hasattr(e, 'errno') and e.errno == 13:  # Permission denied
-                sys.stderr.write("配置文件权限错误: {}。请检查文件权限\n".format(config_path))
-            else:
-                sys.stderr.write("读取配置文件失败: {}。错误: {}\n".format(config_path, e))
+        except PermissionError:
+            sys.stderr.write("配置文件权限错误: {}。请检查文件权限\n".format(config_path))
+            raise
+        except OSError as e:
+            sys.stderr.write("读取配置文件失败: {}。错误: {}\n".format(config_path, e))
             raise
         except yaml.YAMLError as e:
             sys.stderr.write("配置文件YAML格式错误: {}。请检查语法\n".format(e))
@@ -113,7 +101,6 @@ class ConfigManager:
 
     @staticmethod
     def _validate_config_path(config_path):
-        # type: (Path) -> bool
         """
         验证配置文件路径的安全性
         
@@ -145,7 +132,6 @@ class ConfigManager:
 
     @staticmethod
     def _get_default_config_data():
-        # type: () -> Dict[str, Dict]
         """加载默认配置"""
 
         def _obj_to_dict(obj):
@@ -180,27 +166,22 @@ class ConfigManager:
         self.monitors_config = MonitorsConfig.validate(monitors_config)
 
     def get_base_dir(self):
-        # type: () -> Path
         """获取工具根目录"""
         return self.base_dir
 
     def get_monitors_dir(self):
-        # type: () -> Path
         """获取监控器目录"""
         return self.base_dir / "src" / "monitors"
 
     def get_ebpf_dir(self):
-        # type: () -> Path
         """获取eBPF目录"""
         return self.base_dir / "src" / "ebpf"
 
     def get_app_name(self):
-        # type: () -> str
         """获取应用名称"""
         return self.app_config.name
 
     def get_config(self):
-        # type: () -> Dict[str, ValidatedConfig]
         """
         获取完整配置
 
@@ -215,21 +196,17 @@ class ConfigManager:
         }
 
     def get_app_config(self):
-        # type: () -> AppConfig
         """获取应用配置"""
         return self.app_config
 
     def get_log_config(self):
-        # type: () -> LogConfig
         """获取日志配置"""
         return self.log_config
 
     def get_output_config(self):
-        # type: () -> OutputConfig
         """获取输出配置"""
         return self.output_config
 
     def get_monitors_config(self):
-        # type: () -> MonitorsConfig
         """获取监控配置"""
         return self.monitors_config

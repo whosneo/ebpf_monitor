@@ -1,5 +1,4 @@
 #!/usr/bin/env python
-# encoding: utf-8
 """进程文件描述符计数监控器
 
 使用 BCC kprobe/tracepoint 监控 sys_open 和 sys_close 系统调用，
@@ -11,7 +10,6 @@
 from .base import BaseMonitor
 from ..utils.process_target_manager import decode_comm
 from ..utils.decorators import register_monitor
-
 
 @register_monitor("fdcount")
 class FdcountMonitor(BaseMonitor):

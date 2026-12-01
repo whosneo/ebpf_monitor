@@ -1,5 +1,4 @@
 #!/usr/bin/env python
-# encoding: utf-8
 """
 中断监控器
 
@@ -12,16 +11,11 @@
 模式：STATISTICAL（统计聚合）
 """
 
-# 兼容性导入
-try:
-    from typing import Dict, List, Any
-except ImportError:
-    from ..utils.py2_compat import Dict, List, Any
+from typing import Dict, List, Any
 
 # 本地模块导入
 from .base import BaseMonitor
 from ..utils.decorators import register_monitor
-
 
 # ==================== 中断常量定义 ====================
 
@@ -46,9 +40,7 @@ IRQ_TYPE_TIMER = 0x4
 IRQ_TYPE_NETWORK = 0x8
 IRQ_TYPE_BLOCK = 0x10
 
-
 def irq_type_to_str(irq_type):
-    # type: (int) -> str
     """获取中断类型字符串（返回优先级最高的单一类型）"""
     # 优先级：HARDWARE > TIMER > NETWORK > BLOCK > SOFTWARE
     if irq_type & IRQ_TYPE_HARDWARE:
@@ -65,9 +57,7 @@ def irq_type_to_str(irq_type):
     else:
         return "TYPE_{:X}".format(irq_type)
 
-
 # ==================== 中断监控器 ====================
-
 
 @register_monitor("interrupt")
 class InterruptMonitor(BaseMonitor):
@@ -75,7 +65,7 @@ class InterruptMonitor(BaseMonitor):
     
     监控硬件中断和软中断，统计中断频率和分布。
     """
-    REQUIRED_TRACEPOINTS = [  # type: List[str]
+    REQUIRED_TRACEPOINTS = [
         "irq:irq_handler_exit",
         "irq:softirq_exit",
     ]

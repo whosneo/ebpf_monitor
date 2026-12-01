@@ -1,5 +1,4 @@
 #!/usr/bin/env python
-# encoding: utf-8
 """
 eBPF性能监控工具
 
@@ -10,11 +9,7 @@ eBPF性能监控工具
 import threading
 import time
 
-# 兼容性导入
-try:
-    from typing import List, Dict, Optional, Any, Type, TYPE_CHECKING
-except ImportError:
-    from .utils.py2_compat import List, Dict, Optional, Any, Type, TYPE_CHECKING
+from typing import List, Dict, Optional, Any, Type, TYPE_CHECKING
 
 # 本地模块导入
 from .monitors.base import BaseMonitor
@@ -35,23 +30,20 @@ if TYPE_CHECKING:
     # noinspection PyUnusedImports
     from .utils.application_context import ApplicationContext
 
-
 class MonitorStatus:
     """监控器状态"""
 
     def __init__(self, type=None, loaded=False, running=False, error=None, last_update=0.0):
-        # type: (str, bool, bool, Optional[str], float) -> None
-        self.type = type  # type: str
-        self.loaded = loaded  # type: bool
-        self.running = running  # type: bool
-        self.error = error  # type: Optional[str]
-        self.last_update = last_update  # type: float
-        self.restart_count = 0  # type: int
-        self.degraded = False  # type: bool
-        self.reason_category = None  # type: Optional[str]
-        self.last_error_count_snapshot = 0  # type: int
-        self.restart_timestamps = []  # type: List[float]
-
+        self.type = type
+        self.loaded = loaded
+        self.running = running
+        self.error = error
+        self.last_update = last_update
+        self.restart_count = 0
+        self.degraded = False
+        self.reason_category = None
+        self.last_error_count_snapshot = 0
+        self.restart_timestamps = []
 
 class eBPFMonitor:
     """
@@ -62,7 +54,6 @@ class eBPFMonitor:
     """
 
     def __init__(self, context, selected_monitors=None):
-        # type: ('ApplicationContext', Optional[List[str]]) -> None
         """
         初始化监控工具
         
@@ -78,12 +69,12 @@ class eBPFMonitor:
         self.output_controller = context.output_controller
 
         self.monitors_config = context.config_manager.get_monitors_config()
-        self.all_monitors = self.monitor_registry.get_registered_monitors()  # type: Dict[str, Type[BaseMonitor]]
+        self.all_monitors = self.monitor_registry.get_registered_monitors()
         # 类型修正: selected_monitors 在初始化后保证是 List[str]
         self.selected_monitors = selected_monitors if selected_monitors else list(
-            self.monitor_registry.get_monitor_names())  # type: List[str]
-        self.monitors = {}  # type: Dict[str, BaseMonitor]  # 监控器实例
-        self.monitor_status = {}  # type: Dict[str, MonitorStatus]  # 监控器状态
+            self.monitor_registry.get_monitor_names())
+        self.monitors = {}
+        self.monitor_status = {}
 
         self.running = False  # 运行状态
 
@@ -104,10 +95,10 @@ class eBPFMonitor:
         self.watchdog_restart_window_s = float(
             getattr(app_cfg, "watchdog_restart_window_s", 60)
         )
-        self._watchdog_thread = None  # type: Optional[threading.Thread]
+        self._watchdog_thread = None
         self._watchdog_stop = threading.Event()
-        self._last_health_log_ts = 0.0  # type: float
-        self._health_log_interval_s = 60.0  # type: float  # design §9.2
+        self._last_health_log_ts = 0.0
+        self._health_log_interval_s = 60.0
 
         self._create_monitors()  # 创建监控器实例
 
@@ -115,7 +106,6 @@ class eBPFMonitor:
 
     @staticmethod
     def _get_default_stats():
-        # type: () -> Dict[str, Any]
         """获取默认统计信息"""
         return {
             "start_time": time.time(),
@@ -123,7 +113,6 @@ class eBPFMonitor:
         }
 
     def _create_monitors(self):
-        # type: () -> None
         """创建所有选定的监控器"""
         # 通过依赖注入获取监控器工厂
         factory = self.context.get_monitor_factory()
@@ -162,7 +151,6 @@ class eBPFMonitor:
                 self.logger.error("创建 '{}' 监控器时发生未知错误: {}".format(monitor_type, e))
 
     def load(self):
-        # type: () -> bool
         """加载所有监控器"""
         success_count = 0
         for monitor_type, monitor in self.monitors.items():
@@ -173,7 +161,6 @@ class eBPFMonitor:
         return success_count > 0
 
     def _load_monitor(self, monitor_type, monitor):
-        # type: (str, BaseMonitor) -> bool
         """加载指定监控器"""
         # 加载eBPF程序
         if monitor.load_ebpf_program():
@@ -195,7 +182,6 @@ class eBPFMonitor:
             return False
 
     def start(self):
-        # type: () -> bool
         """
         开始监控
 
@@ -225,7 +211,6 @@ class eBPFMonitor:
             return False
 
     def _start_monitors(self):
-        # type: () -> bool
         """启动所有加载的监控器"""
         if not self.monitors:
             self.logger.warning("没有可用的监控器")
@@ -266,7 +251,6 @@ class eBPFMonitor:
         return success_count > 0
 
     def stop(self):
-        # type: () -> bool
         """关闭监控工具"""
         if not self.running:
             self.logger.warning("监控工具未启动")
@@ -325,19 +309,16 @@ class eBPFMonitor:
             except Exception as e:
                 self.logger.error("清理{}监控器资源失败: {}".format(monitor_type, e))
 
-        # Python 2/3 兼容: 使用统一的集合清理函数
-        from .utils.py2_compat import safe_clear_collection
-        self.all_monitors = safe_clear_collection(self.all_monitors)
-        self.selected_monitors = safe_clear_collection(self.selected_monitors)
-        self.monitors = safe_clear_collection(self.monitors)
-        self.monitor_status = safe_clear_collection(self.monitor_status)
+        self.all_monitors.clear()
+        self.selected_monitors.clear()
+        self.monitors.clear()
+        self.monitor_status.clear()
 
         # 标记已清理
         self._cleaned_up = True
         self.logger.info("eBPFMonitor资源清理完成")
 
     def is_running(self):
-        # type: () -> bool
         """
         检查是否正在监控
 
@@ -348,7 +329,6 @@ class eBPFMonitor:
             return self.running
 
     def restart_monitor(self, name, reason=""):
-        # type: (str, str) -> bool
         """
         单监控器重启：永远经 Factory 新建实例（禁止复用 cleanup 后实例）。
 
@@ -463,7 +443,6 @@ class eBPFMonitor:
             return True
 
     def _teardown_monitor_instance(self, name, instance):
-        # type: (str, BaseMonitor) -> None
         """停止、注销输出并 cleanup 监控器实例（尽力而为）。"""
         try:
             if instance.is_running():
@@ -480,7 +459,6 @@ class eBPFMonitor:
             self.logger.error("restart cleanup {}: {}".format(name, e))
 
     def get_health(self):
-        # type: () -> Dict[str, Any]
         """进程级 + 各监控器健康快照（JSON 可序列化）。
 
         进程状态由各监控器状态聚合：failed 优先，其次 degraded，再 healthy；
@@ -535,7 +513,6 @@ class eBPFMonitor:
         }
 
     def _start_watchdog(self):
-        # type: () -> None
         if not self.watchdog_enabled:
             return
         self._watchdog_stop.clear()
@@ -544,14 +521,12 @@ class eBPFMonitor:
         self._watchdog_thread.start()
 
     def _stop_watchdog(self):
-        # type: () -> None
         self._watchdog_stop.set()
         if self._watchdog_thread and self._watchdog_thread.is_alive():
             self._watchdog_thread.join(timeout=5)
         self._watchdog_thread = None
 
     def _watchdog_loop(self):
-        # type: () -> None
         while not self._watchdog_stop.wait(self.watchdog_interval):
             try:
                 self._watchdog_tick()
@@ -560,7 +535,6 @@ class eBPFMonitor:
                 self.logger.error("watchdog tick failed: {}".format(e))
 
     def _maybe_log_health(self):
-        # type: () -> None
         """设计 §9.2：每 60s 限速 logger.info 一行 JSON 健康快照。"""
         now = time.time()
         if now - self._last_health_log_ts < self._health_log_interval_s:
@@ -589,7 +563,6 @@ class eBPFMonitor:
                 self.logger.warning("health log failed: {} / {}".format(e, e2))
 
     def _watchdog_tick(self):
-        # type: () -> None
         """双条件 watchdog：死线程 / stale success / error delta。"""
         now = time.time()
         with self.state_lock:

@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# encoding: utf-8
 """
 高速网卡静态/半静态指标采集工具
 
@@ -24,7 +23,6 @@ import subprocess
 import sys
 import time
 from typing import Any, Dict, List, Optional, Tuple
-
 
 SYS_NET = "/sys/class/net"
 PROC_SOFTNET = "/proc/net/softnet_stat"
@@ -74,14 +72,12 @@ SWIFT_2200N_FOCUS_METRICS = {
     ],
 }
 
-
 def read_text(path: str, default: str = "") -> str:
     try:
         with open(path, "r", encoding="utf-8", errors="replace") as fh:
             return fh.read().strip()
     except OSError:
         return default
-
 
 def read_int(path: str, default: int = 0) -> int:
     text = read_text(path, "")
@@ -91,7 +87,6 @@ def read_int(path: str, default: int = 0) -> int:
         return int(text, 0)
     except ValueError:
         return default
-
 
 def run_command(cmd: List[str]) -> Tuple[int, str, str]:
     try:
@@ -106,7 +101,6 @@ def run_command(cmd: List[str]) -> Tuple[int, str, str]:
     except OSError as exc:
         return 127, "", str(exc)
 
-
 def list_interfaces(explicit: Optional[List[str]] = None) -> List[str]:
     if explicit:
         return explicit
@@ -120,7 +114,6 @@ def list_interfaces(explicit: Optional[List[str]] = None) -> List[str]:
         names = []
     return names
 
-
 def parse_key_value_block(text: str) -> Dict[str, str]:
     result: Dict[str, str] = {}
     for line in text.splitlines():
@@ -129,7 +122,6 @@ def parse_key_value_block(text: str) -> Dict[str, str]:
         key, value = line.split(":", 1)
         result[key.strip()] = value.strip()
     return result
-
 
 def parse_ethtool_ring(text: str) -> Dict[str, Any]:
     data: Dict[str, Any] = {}
@@ -151,7 +143,6 @@ def parse_ethtool_ring(text: str) -> Dict[str, Any]:
             data[current][key.strip()] = _parse_ethtool_int(value.strip())
     return data
 
-
 def _parse_ethtool_int(value: str) -> Any:
     lowered = value.lower()
     if lowered in ("n/a", "na", "not supported", "not available"):
@@ -160,7 +151,6 @@ def _parse_ethtool_int(value: str) -> Any:
         return int(value)
     except ValueError:
         return value
-
 
 def parse_ethtool_channels(text: str) -> Dict[str, Any]:
     data: Dict[str, Any] = {}
@@ -182,7 +172,6 @@ def parse_ethtool_channels(text: str) -> Dict[str, Any]:
             data[current][key.strip()] = _parse_ethtool_int(value.strip())
     return data
 
-
 def parse_ethtool_stats(text: str) -> Dict[str, int]:
     stats: Dict[str, int] = {}
     for line in text.splitlines():
@@ -198,7 +187,6 @@ def parse_ethtool_stats(text: str) -> Dict[str, int]:
             continue
     return stats
 
-
 def parse_on_off_map(text: str) -> Dict[str, str]:
     result: Dict[str, str] = {}
     for line in text.splitlines():
@@ -213,7 +201,6 @@ def parse_on_off_map(text: str) -> Dict[str, str]:
         if value in ("on", "off", "fixed"):
             result[key] = value
     return result
-
 
 def collect_pci_devices() -> List[Dict[str, Any]]:
     rc, stdout, stderr = run_command(["lspci", "-nn"])
@@ -240,7 +227,6 @@ def collect_pci_devices() -> List[Dict[str, Any]]:
             "mapped_product": YUSUR_PCI_PRODUCT_MAP.get(device_id),
         })
     return devices
-
 
 def collect_sysctl_buffers() -> Dict[str, Any]:
     keys = [
@@ -273,7 +259,6 @@ def collect_sysctl_buffers() -> Dict[str, Any]:
                 result[key] = raw
     return result
 
-
 def collect_softnet_stat() -> List[Dict[str, int]]:
     rows: List[Dict[str, int]] = []
     raw = read_text(PROC_SOFTNET, "")
@@ -296,7 +281,6 @@ def collect_softnet_stat() -> List[Dict[str, int]]:
             entry["flow_limit_count"] = parts[9]
         rows.append(entry)
     return rows
-
 
 def collect_queue_metrics(iface: str) -> Dict[str, Any]:
     queues_root = os.path.join(SYS_NET, iface, "queues")
@@ -332,7 +316,6 @@ def collect_queue_metrics(iface: str) -> Dict[str, Any]:
             result["tx"].append(entry)
     return result
 
-
 def collect_interface_stats(iface: str) -> Dict[str, int]:
     stats_dir = os.path.join(SYS_NET, iface, "statistics")
     stats: Dict[str, int] = {}
@@ -342,7 +325,6 @@ def collect_interface_stats(iface: str) -> Dict[str, int]:
         value = read_int(os.path.join(stats_dir, name))
         stats[name] = value
     return stats
-
 
 def collect_ethtool(iface: str) -> Dict[str, Any]:
     result: Dict[str, Any] = {}
@@ -373,7 +355,6 @@ def collect_ethtool(iface: str) -> Dict[str, Any]:
             result[name] = {"supported": True, **parse_key_value_block(stdout)}
     return result
 
-
 def collect_interface(iface: str) -> Dict[str, Any]:
     iface_path = os.path.join(SYS_NET, iface)
     device_path = os.path.join(iface_path, "device")
@@ -401,7 +382,6 @@ def collect_interface(iface: str) -> Dict[str, Any]:
     }
     return data
 
-
 def flatten_record(record: Dict[str, Any], prefix: str = "") -> Dict[str, Any]:
     flat: Dict[str, Any] = {}
     for key, value in record.items():
@@ -413,7 +393,6 @@ def flatten_record(record: Dict[str, Any], prefix: str = "") -> Dict[str, Any]:
         else:
             flat[full_key] = value
     return flat
-
 
 def write_csv(path: str, rows: List[Dict[str, Any]]) -> None:
     if not rows:
@@ -434,7 +413,6 @@ def write_csv(path: str, rows: List[Dict[str, Any]]) -> None:
                     text = '"' + text.replace('"', '""') + '"'
                 values.append(text)
             fh.write(",".join(values) + "\n")
-
 
 def build_summary(snapshot: Dict[str, Any]) -> Dict[str, Any]:
     summary: Dict[str, Any] = {
@@ -458,7 +436,6 @@ def build_summary(snapshot: Dict[str, Any]) -> Dict[str, Any]:
             summary["supported_channels"] += 1
     return summary
 
-
 def collect_snapshot(
     interfaces: Optional[List[str]] = None,
     product: str = "",
@@ -481,7 +458,6 @@ def collect_snapshot(
         snapshot["focus_metrics"] = SWIFT_2200N_FOCUS_METRICS
     snapshot["summary"] = build_summary(snapshot)
     return snapshot
-
 
 def print_human_report(snapshot: Dict[str, Any]) -> None:
     print("NIC metrics snapshot @ {} ({})".format(snapshot["time_str"], snapshot["hostname"]))
@@ -580,7 +556,6 @@ def print_human_report(snapshot: Dict[str, Any]) -> None:
     for key, value in sorted(summary.items()):
         print("  {} = {}".format(key, value))
 
-
 def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Collect high-speed NIC metrics for correlation analysis")
     parser.add_argument(
@@ -605,7 +580,6 @@ def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
         help="NIC product label for tagging output, e.g. SWIFT-2200N.",
     )
     return parser.parse_args(argv)
-
 
 def main(argv: Optional[List[str]] = None) -> int:
     args = parse_args(argv)
@@ -640,7 +614,6 @@ def main(argv: Optional[List[str]] = None) -> int:
         print("Saved: {}".format(csv_path))
 
     return 0
-
 
 if __name__ == "__main__":
     sys.exit(main())

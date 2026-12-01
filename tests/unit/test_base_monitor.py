@@ -1,5 +1,4 @@
 #!/usr/bin/env python
-# encoding: utf-8
 """Unit tests for BaseMonitor core logic (config, formatting, should_collect etc)."""
 
 import pytest
@@ -7,7 +6,6 @@ from unittest.mock import patch, MagicMock
 
 from src.monitors.base import BaseMonitor, MonitorMode
 from src.utils.decorators import register_monitor
-
 
 @register_monitor("dummy_test")
 class DummyTestMonitor(BaseMonitor):
@@ -41,7 +39,6 @@ class DummyTestMonitor(BaseMonitor):
             # simplistic
             return getattr(value, "count", 0) > 0
         return True
-
 
 class TestBaseMonitor:
     def test_default_config(self):
@@ -82,7 +79,6 @@ class TestBaseMonitor:
         assert "labels" in pcfg
         assert len(pcfg.get("metrics", [])) > 0
 
-
 class TestMultiTableCollect:
     """Drive real BaseMonitor._collect_and_output multi-table path."""
 
@@ -103,12 +99,12 @@ class TestMultiTableCollect:
         m = DummyTestMonitor(monitor_context, sample_config)
         m.STATS_TABLES = [("t1", "type_a"), ("t2", "type_b")]
 
-        class Key(object):
+        class Key:
             def __init__(self, comm):
                 self.comm = comm
                 self._fields_ = [("comm", None)]
 
-        class Val(object):
+        class Val:
             def __init__(self, count):
                 self.count = count
                 self._fields_ = [("count", None)]

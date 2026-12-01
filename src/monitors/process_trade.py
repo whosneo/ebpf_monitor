@@ -1,5 +1,4 @@
 #!/usr/bin/env python
-# encoding: utf-8
 """
 交易进程级监控器
 
@@ -13,10 +12,7 @@
 模式：STATISTICAL（统计聚合）
 """
 
-try:
-    from typing import Dict, List, Any
-except ImportError:
-    from ..utils.py2_compat import Dict, List, Any
+from typing import Dict, List, Any
 
 from .base import BaseMonitor
 from ..utils.monitor_data_utils import MonitorDataUtils
@@ -26,7 +22,6 @@ from ..utils.process_target_manager import (
     decode_comm,
     truncate_comm,
 )
-
 
 # ==================== 系统调用分类常量 ====================
 
@@ -46,9 +41,7 @@ IPC_TYPE_TO_CATEGORY = {
     4: "IPC_MSG",
 }
 
-
 def category_to_str(category):
-    # type: (int) -> str
     """将系统调用分类转换为字符串"""
     categories = {
         SCAT_FILE_IO: "FILE_IO",
@@ -62,19 +55,14 @@ def category_to_str(category):
     }
     return categories.get(int(category) if category is not None else -1, "UNKNOWN")
 
-
 def ipc_type_to_category(ipc_type):
-    # type: (int) -> str
     return IPC_TYPE_TO_CATEGORY.get(int(ipc_type) if ipc_type is not None else -1, "IPC_UNKNOWN")
 
-
 def calc_error_rate(count, error_count):
-    # type: (int, int) -> float
     """计算错误率（百分比）"""
     if count == 0:
         return 0.0
     return (error_count * 100.0) / count
-
 
 @register_monitor("process_trade")
 class ProcessTradeMonitor(BaseMonitor):
@@ -136,7 +124,6 @@ class ProcessTradeMonitor(BaseMonitor):
 
     @classmethod
     def validate_config(cls, config):
-        # type: (Dict[str, Any]) -> None
         BaseMonitor.validate_config(config)
         if not config.get("enabled"):
             return
@@ -148,7 +135,6 @@ class ProcessTradeMonitor(BaseMonitor):
             )
 
     def _initialize(self, config):
-        # type: (Dict[str, Any]) -> None
         self.zmb_processes = list(config.get("zmb_processes") or [])
         self.zme_processes = list(config.get("zme_processes") or [])
         self.monitor_syscalls = config.get("monitor_syscalls", True)
@@ -176,33 +162,27 @@ class ProcessTradeMonitor(BaseMonitor):
         self._pid_filter_enabled = bool(names)
 
     def _pid_filter_targets_nonempty(self):
-        # type: () -> bool
         """与 _pid_filter_enabled 一致（截断后非空），禁止空串/空白启用空白名单。"""
         return bool(getattr(self, "_pid_filter_enabled", False))
 
     def get_extra_cflags(self):
-        # type: () -> List[str]
         if self._pid_filter_targets_nonempty():
             return ["-DENABLE_PID_FILTER=1"]
         return []
 
     def _configure_ebpf_program(self):
-        # type: () -> None
         self._sync_pid_allow()
 
     def _sync_pid_allow(self):
-        # type: () -> None
         if self._pid_filter_enabled and self.bpf is not None:
             self._ptm.refresh()
             self._ptm.sync_pid_allow_map(self.bpf, "pid_allow")
 
     def _on_collect_tick(self):
-        # type: () -> None
         """运行时刷新 pid_allow，避免 load 后新起目标进程被内核丢弃。"""
         self._sync_pid_allow()
 
     def _normalize_stat_row(self, stat_data, record_type):
-        # type: (Dict[str, Any], str) -> Dict[str, Any]
         """写平 CSV 字段；IPC 的 error/min/max 为 0。"""
         out = dict(stat_data)
         out["record_type"] = record_type
@@ -236,7 +216,6 @@ class ProcessTradeMonitor(BaseMonitor):
         return out
 
     def should_collect(self, key, value):
-        # type: (Any, Any) -> bool
         """进程名过滤；空 zmb+zme = 全部。"""
         comm = decode_comm(getattr(key, "comm", b""))
         return self._ptm.should_include_comm(comm)

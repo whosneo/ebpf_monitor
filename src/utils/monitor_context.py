@@ -1,14 +1,13 @@
 #!/usr/bin/env python
-# encoding: utf-8
 """
 监控器上下文 - 封装监控器运行所需的所有依赖和配置
 """
 
 import logging
-from .py2_compat import Path, List
+from pathlib import Path
+from typing import List
 
-
-class MonitorContext(object):
+class MonitorContext:
     """
     监控器上下文 - 纯数据容器,无业务逻辑
     
@@ -25,7 +24,6 @@ class MonitorContext(object):
     """
 
     def __init__(self, logger, output_controller, ebpf_file_path, compile_flags):
-        # type: (logging.Logger, object, Path, List[str]) -> None
         """
         初始化监控器上下文
         
@@ -41,7 +39,6 @@ class MonitorContext(object):
         self.compile_flags = compile_flags
 
     def __repr__(self):
-        # type: () -> str
         """字符串表示"""
         return "MonitorContext(ebpf_file={}, compile_flags_count={})".format(
             self.ebpf_file_path.name if self.ebpf_file_path else None,

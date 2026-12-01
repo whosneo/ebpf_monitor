@@ -1,5 +1,4 @@
 #!/usr/bin/env python
-# encoding: utf-8
 """Unit tests for restart/watchdog/retention/drop counters."""
 
 import os
@@ -14,12 +13,10 @@ from src.ebpf_monitor import eBPFMonitor, MonitorStatus
 from src.monitors.base import BaseMonitor
 from src.utils.decorators import register_monitor
 
-
 @register_monitor("stab_dummy")
 class StabDummy(BaseMonitor):
     CONFIG_SCHEMA = {}
     CSV_COLUMNS = [("x", "x")]
-
 
 def test_select_files_retention_max_files(tmp_path):
     now = time.time()
@@ -33,7 +30,6 @@ def test_select_files_retention_max_files(tmp_path):
     assert len(deleted) == 1
     assert deleted[0].endswith("000001.csv")
 
-
 def test_select_files_retention_age():
     now = time.time()
     files = [
@@ -43,7 +39,6 @@ def test_select_files_retention_age():
     deleted = select_files_for_retention(files, max_age_days=7, max_total_bytes=10**9, max_files=100)
     assert "old.csv" in deleted
     assert "new.csv" not in deleted
-
 
 def test_csv_writer_apply_retention_deletes(tmp_path):
     logger = MagicMock()
@@ -69,7 +64,6 @@ def test_csv_writer_apply_retention_deletes(tmp_path):
     remaining = list(tmp_path.glob("*.csv"))
     assert len(remaining) <= 2
 
-
 def test_output_drop_count():
     from src.utils.output_controller import OutputController
     from collections import deque
@@ -89,7 +83,6 @@ def test_output_drop_count():
     OutputController.handle_data(real, "m", {"a": 2})
     OutputController.handle_data(real, "m", {"a": 3})  # should drop
     assert real.output_drop_count["m"] >= 1
-
 
 def test_restart_monitor_factory_only():
     """restart_monitor must create via factory, never reuse cleaned instance."""
@@ -166,7 +159,6 @@ def test_restart_monitor_factory_only():
     assert mon.monitors["stab_dummy"] is not old
     assert mon.monitor_status["stab_dummy"].restart_count == 1
 
-
 def test_restart_backoff_degraded():
     context = MagicMock()
     logger = MagicMock()
@@ -187,7 +179,6 @@ def test_restart_backoff_degraded():
     ok = mon.restart_monitor("stab_dummy", reason="storm")
     assert ok is False
     assert mon.monitor_status["stab_dummy"].degraded is True
-
 
 def _make_restart_harness(old, factory_side_effect):
     """Minimal eBPFMonitor shell for restart_monitor tests."""
@@ -217,7 +208,6 @@ def _make_restart_harness(old, factory_side_effect):
     mon.watchdog_restart_window_s = 60
     return mon, factory, context
 
-
 def test_restart_load_failure_keeps_old_instance():
     """AC1: load fail after restart must not drop the monitor key / old instance."""
     old = MagicMock()
@@ -240,7 +230,6 @@ def test_restart_load_failure_keeps_old_instance():
     # Not "running with no instance"
     assert mon.monitors["stab_dummy"] is not None
 
-
 def test_restart_create_failure_keeps_old_instance():
     """AC1: factory create exception leaves previous monitor in place."""
     old = MagicMock()
@@ -255,7 +244,6 @@ def test_restart_create_failure_keeps_old_instance():
     assert mon.monitors["stab_dummy"] is old
     old.stop.assert_not_called()
     assert "create failed" in (mon.monitor_status["stab_dummy"].error or "")
-
 
 def test_restart_run_failure_keeps_new_instance_in_map():
     """AC1: run fail still leaves a monitor entry (new instance, not running)."""
@@ -277,7 +265,6 @@ def test_restart_run_failure_keeps_new_instance_in_map():
     assert mon.monitor_status["stab_dummy"].error == "reload run failed"
     old.stop.assert_called()
     old.cleanup.assert_called()
-
 
 def test_watchdog_triggers_on_dead_thread():
     mon = eBPFMonitor.__new__(eBPFMonitor)
@@ -308,7 +295,6 @@ def test_watchdog_triggers_on_dead_thread():
     mon.restart_monitor = fake_restart
     mon._watchdog_tick()
     assert called and called[0][1] == "dead_thread"
-
 
 def test_watchdog_skips_no_success_yet_when_waiting_for_process():
     """AC2: soft-wait must not thrash via no_success_yet when last_success_ts==0."""
@@ -341,7 +327,6 @@ def test_watchdog_skips_no_success_yet_when_waiting_for_process():
     mon._watchdog_tick()
     assert called == [], "watchdog must not restart soft-wait monitor for no_success_yet; got {}".format(called)
 
-
 def test_watchdog_still_restarts_dead_thread_during_soft_wait():
     """Dead thread remains a restart trigger even while waiting_for_process."""
     mon = eBPFMonitor.__new__(eBPFMonitor)
@@ -367,7 +352,6 @@ def test_watchdog_still_restarts_dead_thread_during_soft_wait():
     mon._watchdog_tick()
     assert called and called[0][1] == "dead_thread"
 
-
 def test_get_health_structure():
     mon = eBPFMonitor.__new__(eBPFMonitor)
     mon.running = True
@@ -384,7 +368,6 @@ def test_get_health_structure():
     assert h["running"] is True
     assert "x" in h["monitors"]
     assert h["monitors"]["x"]["restart_count"] == 2
-
 
 def test_health_log_rate_limited_60s():
     """Design §9.2: logger.info health_snapshot at most every 60s."""

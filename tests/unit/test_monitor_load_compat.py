@@ -1,5 +1,4 @@
 #!/usr/bin/env python
-# encoding: utf-8
 """
 Compatibility unit tests for monitor load/attach code paths fixed for modern kernels.
 
@@ -19,10 +18,8 @@ from src.monitors.udp import UdpMonitor
 from src.monitors.nic import NicMonitor
 from src.utils.capability_checker import CapabilityChecker
 
-
 REPO_ROOT = Path(__file__).resolve().parents[2]
 EBPF_DIR = REPO_ROOT / "src" / "ebpf"
-
 
 def test_udp_c_includes_ip_udp_headers():
     """udp.c must include linux/ip.h and linux/udp.h (sizeof iphdr/udphdr)."""
@@ -32,7 +29,6 @@ def test_udp_c_includes_ip_udp_headers():
     # sizeof incomplete type was the 6.x compile failure
     assert "sizeof(struct iphdr)" in text
     assert "sizeof(struct udphdr)" in text
-
 
 def test_nic_c_uses_traceable_symbols():
     """nic.c must not auto-attach untraceable bare names on modern kernels."""
@@ -45,7 +41,6 @@ def test_nic_c_uses_traceable_symbols():
     assert "kprobe____napi_poll" in text
     assert "kprobe__dev_hard_start_xmit" in text
     assert "kprobe__netif_rx" in text
-
 
 def test_shm_c_uses_manual_probe_names():
     """shm.c must not use BCC auto kprobe__shmat (bare shmat missing on 6.x)."""
@@ -73,13 +68,11 @@ def test_shm_c_uses_manual_probe_names():
     ):
         assert "int {}(".format(manual) in text
 
-
 def test_exec_c_has_trace_entry_and_4_17_path():
     """exec.c uses manual attach + 4.17 nested pt_regs path."""
     text = (EBPF_DIR / "exec.c").read_text()
     assert "trace_execve_entry" in text
     assert "KERNEL_VERSION_4_17_PLUS" in text
-
 
 def test_shm_configure_attaches_multi_symbol(monitor_context):
     """ShmMonitor._configure_ebpf_program tries multi-symbol fallback via real method."""
@@ -116,7 +109,6 @@ def test_shm_configure_attaches_multi_symbol(monitor_context):
     assert "ksys_shmget" in kret_events
     assert "do_shmat" in kret_events
 
-
 def test_shm_configure_raises_when_no_symbols(monitor_context):
     """If every symbol fails, configure raises clear RuntimeError."""
     m = ShmMonitor(monitor_context, {"enabled": True, "interval": 2})
@@ -131,7 +123,6 @@ def test_shm_configure_raises_when_no_symbols(monitor_context):
     with pytest.raises(RuntimeError) as ei:
         m._configure_ebpf_program()
     assert "Failed to attach any shm" in str(ei.value)
-
 
 def test_exec_configure_multi_symbol(monitor_context):
     """ExecMonitor attaches with multi-symbol fallback (shipped method)."""
@@ -154,7 +145,6 @@ def test_exec_configure_multi_symbol(monitor_context):
     assert attached == ["__x64_sys_execve"]
     perf.open_perf_buffer.assert_called_once()
 
-
 def test_capability_checker_kernel_headers_method():
     """check_kernel_headers is a real method on CapabilityChecker."""
     logger = MagicMock()
@@ -176,7 +166,6 @@ def test_capability_checker_kernel_headers_method():
     if Path(build).exists():
         assert checker.check_kernel_headers() is True
 
-
 def test_udp_and_nic_load_with_mock_bpf(monitor_context):
     """load_ebpf_program succeeds for udp/nic with MockBPF (compile path)."""
     MockBPF.instances = []
@@ -195,7 +184,6 @@ def test_udp_and_nic_load_with_mock_bpf(monitor_context):
         assert ok is True, "{} load failed".format(cls.__name__)
         assert MockBPF.last_text is not None
         assert len(MockBPF.last_text) > 100
-
 
 def test_event_loop_updates_last_success_ts(monitor_context):
     """EVENT mode poll path must refresh last_success_ts (watchdog health)."""

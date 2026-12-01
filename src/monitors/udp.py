@@ -1,5 +1,4 @@
 #!/usr/bin/env python
-# encoding: utf-8
 """
 UDP网络通信监控器
 
@@ -20,11 +19,7 @@ UDP网络通信监控器
 # 标准库导入
 import ctypes as ct
 
-# 兼容性导入
-try:
-    from typing import Dict, List, Any
-except ImportError:
-    from ..utils.py2_compat import Dict, List, Any
+from typing import Dict, List, Any
 
 # 本地模块导入
 from .base import BaseMonitor
@@ -32,15 +27,12 @@ from ..utils.monitor_data_utils import MonitorDataUtils
 from ..utils.decorators import register_monitor
 from ..utils.process_target_manager import ProcessTargetManager, decode_comm
 
-
 # ==================== UDP常量定义 ====================
 
 DIR_SEND = 1  # 发送方向
 DIR_RECV = 2  # 接收方向
 
-
 def direction_to_str(direction):
-    # type: (int) -> str
     """将方向代码转换为字符串"""
     if direction == DIR_SEND:
         return "SEND"
@@ -48,18 +40,14 @@ def direction_to_str(direction):
         return "RECV"
     return "UNKNOWN"
 
-
 def calc_drop_rate(count, drop_count):
-    # type: (int, int) -> float
     """计算丢包率（百分比）"""
     total = count + drop_count
     if total == 0:
         return 0.0
     return (drop_count * 100.0) / total
 
-
 # ==================== UDP监控器 ====================
-
 
 @register_monitor("udp")
 class UdpMonitor(BaseMonitor):
@@ -119,7 +107,6 @@ class UdpMonitor(BaseMonitor):
     )
 
     def _initialize(self, config):
-        # type: (Dict[str, Any]) -> None
         self.target_ports = list(config.get("target_ports") or [])
         self.target_processes = list(config.get("target_processes") or [])
         self.min_packet_size = int(config.get("min_packet_size") or 0)
@@ -133,32 +120,26 @@ class UdpMonitor(BaseMonitor):
             )
 
     def _pid_filter_targets_nonempty(self):
-        # type: () -> bool
         return bool(getattr(self, "_pid_filter_enabled", False))
 
     def get_extra_cflags(self):
-        # type: () -> List[str]
         if self._pid_filter_targets_nonempty():
             return ["-DENABLE_PID_FILTER=1"]
         return []
 
     def _configure_ebpf_program(self):
-        # type: () -> None
         self._sync_pid_allow()
 
     def _sync_pid_allow(self):
-        # type: () -> None
         if self._pid_filter_targets_nonempty() and self.bpf is not None:
             self._ptm.refresh()
             self._ptm.sync_pid_allow_map(self.bpf, "pid_allow")
 
     def _on_collect_tick(self):
-        # type: () -> None
         """运行时刷新 pid_allow，避免 load 后新起目标进程被内核丢弃。"""
         self._sync_pid_allow()
 
     def should_collect(self, key, value):
-        # type: (Any, Any) -> bool
         """判断是否应该收集数据"""
         # 目标进程过滤（空列表 = 全部）
         if not self._ptm.should_include_comm(getattr(key, "comm", b"")):

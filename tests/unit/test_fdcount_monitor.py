@@ -1,12 +1,10 @@
 #!/usr/bin/env python
-# encoding: utf-8
 """Unit tests for FdcountMonitor - file descriptor count statistics."""
 
 import pytest
 from unittest.mock import MagicMock
 
 from src.monitors.fdcount import FdcountMonitor
-
 
 class TestFdcountMonitor:
     """FdcountMonitor单元测试"""

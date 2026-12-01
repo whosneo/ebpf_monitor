@@ -1,5 +1,4 @@
 #!/usr/bin/env python
-# encoding: utf-8
 """
 监控工具装饰器
 
@@ -9,22 +8,16 @@
 import functools
 import sys
 
-# 兼容性导入
-try:
-    from typing import Callable, Any, Dict, Type, TYPE_CHECKING
-except ImportError:
-    from .py2_compat import Callable, Any, Dict, Type, TYPE_CHECKING
+from typing import Callable, Any, Dict, Type, TYPE_CHECKING
 
 if TYPE_CHECKING:
     # noinspection PyUnusedImports
     from ..monitors.base import BaseMonitor
 
 # 全局监控器注册表
-MONITOR_REGISTRY = {}  # type: Dict[str, Type['BaseMonitor']]
-
+MONITOR_REGISTRY = {}
 
 def register_monitor(name):
-    # type: (str) -> Callable
     """
     监控器注册装饰器
 
@@ -43,15 +36,12 @@ def register_monitor(name):
     """
 
     def decorator(cls):
-        # type: (Type['BaseMonitor']) -> Type['BaseMonitor']
         MONITOR_REGISTRY[name] = cls
         return cls
 
     return decorator
 
-
 def require_running(func):
-    # type: (Callable) -> Callable
     """
     装饰器：要求监控工具处于运行状态
 
@@ -73,7 +63,6 @@ def require_running(func):
 
     @functools.wraps(func)
     def wrapper(self, *args, **kwargs):
-        # type: (*Any, **Any) -> Any
         # 检查运行状态
         if not hasattr(self, "running") or not self.running:
             # 获取日志记录器
@@ -92,9 +81,7 @@ def require_running(func):
 
     return wrapper
 
-
 def require_bpf_loaded(func):
-    # type: (Callable) -> Callable
     """
     装饰器：要求eBPF程序已加载
 
@@ -108,7 +95,6 @@ def require_bpf_loaded(func):
 
     @functools.wraps(func)
     def wrapper(self, *args, **kwargs):
-        # type: (*Any, **Any) -> Any
         # 不可以使用 not self.bpf，部分系统 BPF 对象属性不同。
         bpf_missing = not hasattr(self, "bpf") or self.bpf is None
         if bpf_missing:

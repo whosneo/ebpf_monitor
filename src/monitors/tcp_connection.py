@@ -1,5 +1,4 @@
 #!/usr/bin/env python
-# encoding: utf-8
 """TCP连接状态监控器
 
 使用 BCC kprobe/tracepoint 监控 TCP 连接状态变迁，
@@ -24,7 +23,6 @@ import time
 from .base import BaseMonitor
 from ..utils.decorators import register_monitor
 from ..utils.monitor_data_utils import MonitorDataUtils
-
 
 # TCP状态常量（与内核tcp.h保持一致）
 TCP_ESTABLISHED = 1
@@ -52,7 +50,6 @@ TCP_STATE_STR = {
     TCP_LISTEN: "LISTEN",
     TCP_CLOSING: "CLOSING",
 }
-
 
 @register_monitor("tcp_connection")
 class TcpConnectionMonitor(BaseMonitor):

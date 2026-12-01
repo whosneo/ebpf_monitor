@@ -1,12 +1,10 @@
 #!/usr/bin/env python
-# encoding: utf-8
 """Unit tests for QueueDepthMonitor - disk queue depth statistics."""
 
 import pytest
 from unittest.mock import MagicMock
 
 from src.monitors.queue_depth import QueueDepthMonitor
-
 
 class TestQueueDepthMonitor:
     """QueueDepthMonitor单元测试"""

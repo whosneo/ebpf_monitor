@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# encoding: utf-8
 """
 eBPF数据分析工具主程序
 提供数据加载、分析和对比功能
@@ -23,7 +22,6 @@ from data_utils import (
 # 配置日志
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
 logger = logging.getLogger(__name__)
-
 
 def capture_output_to_file(monitor_type_func):
     """装饰器：捕获print输出并保存到文件"""
@@ -58,7 +56,6 @@ def capture_output_to_file(monitor_type_func):
             raise
 
     return wrapper
-
 
 class EBPFAnalyzer:
     """eBPF数据分析器 - 适配新的聚合统计数据格式"""

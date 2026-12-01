@@ -1,5 +1,4 @@
 #!/usr/bin/env python
-# encoding: utf-8
 """
 守护进程管理器
 
@@ -12,24 +11,11 @@ import signal
 import sys
 import threading
 
-# 兼容性导入
-try:
-    from typing import Optional
-except ImportError:
-    from .py2_compat import Optional
+from typing import Optional
 
-try:
-    from pathlib import Path
-except ImportError:
-    from .py2_compat import Path
-
-try:
-    ProcessLookupError = ProcessLookupError
-except NameError:
-    from .py2_compat import ProcessLookupError
+from pathlib import Path
 
 from .log_manager import LogManager
-
 
 class DaemonManager:
     """
@@ -40,7 +26,6 @@ class DaemonManager:
     """
 
     def __init__(self, log_manager, base_dir, pid_file="temp/monitor.pid"):
-        # type: (LogManager, Path, str) -> None
         """
         初始化守护进程管理器
         
@@ -52,7 +37,6 @@ class DaemonManager:
         self._setup_daemon_manager(log_manager, base_dir, pid_file)
 
     def _setup_daemon_manager(self, log_manager, base_dir, pid_file):
-        # type: (LogManager, Path, str) -> None
         """设置守护进程管理器"""
         self.log_manager = log_manager
         self.logger = log_manager.get_logger(self)
@@ -78,7 +62,6 @@ class DaemonManager:
         self.logger.info("守护进程管理器初始化完成")
 
     def daemonize(self):
-        # type: () -> bool
         """
         将当前进程守护化
         
@@ -112,12 +95,11 @@ class DaemonManager:
             # 脱离父进程的进程组和控制终端
             try:
                 sid = os.setsid()
-                # Python 2/3 兼容：某些系统可能返回None
-                if sid is not None and sid < 0:
+                if sid < 0:
                     self.logger.error("setsid失败")
                     os._exit(1)
 
-                # 记录会话ID（如果可用）
+                # 记录会话ID
                 if sid is not None:
                     self.logger.debug("创建新会话成功，SID: {}".format(sid))
                 else:
@@ -178,7 +160,6 @@ class DaemonManager:
         os.close(null_fd)
 
     def is_running(self):
-        # type: () -> bool
         """
         检查守护进程是否正在运行（纯查询，无副作用）
         
@@ -214,7 +195,6 @@ class DaemonManager:
         return False
 
     def get_daemon_pid(self):
-        # type: () -> Optional[int]
         """
         获取守护进程PID（使用非阻塞共享锁防止读取不完整数据）
         
@@ -237,12 +217,10 @@ class DaemonManager:
                 # 读取PID（无论是否获取到锁）
                 pid_str = f.read().strip()
                 return int(pid_str) if pid_str else None
-        except (IOError, OSError, ValueError):
-            # Python 2.7 compatibility - FileNotFoundError and PermissionError don't exist
+        except (FileNotFoundError, PermissionError, ValueError):
             return None
 
     def stop_daemon(self):
-        # type: () -> bool
         """
         停止守护进程
         
@@ -388,7 +366,6 @@ class DaemonManager:
             raise
 
     def _write_pid_file(self):
-        # type: () -> bool
         """
         写入PID文件并持有锁直到进程结束
         
@@ -457,7 +434,6 @@ class DaemonManager:
             self.logger.error("删除PID文件失败: {}".format(e))
 
     def get_status(self):
-        # type: () -> dict
         """
         获取守护进程详细状态
         

@@ -1,5 +1,4 @@
 #!/usr/bin/env python
-# encoding: utf-8
 """
 文件打开监控器（Open Monitor）
 
@@ -17,17 +16,12 @@
 模式：STATISTICAL（统计聚合）
 """
 
-# 兼容性导入
-try:
-    from typing import Dict, List, Any
-except ImportError:
-    from ..utils.py2_compat import Dict, List, Any
+from typing import Dict, List, Any
 
 # 本地模块导入
 from .base import BaseMonitor
 from ..utils.monitor_data_utils import MonitorDataUtils
 from ..utils.decorators import register_monitor
-
 
 # ==================== Open常量定义 ====================
 
@@ -46,9 +40,7 @@ O_APPEND = 0x0400
 O_DIRECTORY = 0x10000
 O_CLOEXEC = 0x80000
 
-
 def operation_to_str(operation):
-    # type: (int) -> str
     """将操作类型转换为字符串"""
     if operation == OP_OPEN:
         return "OPEN"
@@ -57,9 +49,7 @@ def operation_to_str(operation):
     else:
         return "UNKNOWN"
 
-
 def parse_flags(flags):
-    # type: (int) -> str
     """解析并显示文件打开标志位（显示主要标志）"""
     parts = []
 
@@ -90,9 +80,7 @@ def parse_flags(flags):
 
     return "|".join(parts) if parts else "0x{:X}".format(flags)
 
-
 # ==================== Open监控器 ====================
-
 
 @register_monitor("open")
 class OpenMonitor(BaseMonitor):
@@ -101,7 +89,7 @@ class OpenMonitor(BaseMonitor):
     监控文件打开操作，统计打开次数、延迟和错误率。
     使用 MonitorDataUtils 进行通用的数据处理和格式化。
     """
-    REQUIRED_TRACEPOINTS = [  # type: List[str]
+    REQUIRED_TRACEPOINTS = [
         "syscalls:sys_enter_open",
         "syscalls:sys_exit_open",
         "syscalls:sys_enter_openat",
@@ -153,7 +141,6 @@ class OpenMonitor(BaseMonitor):
     )
 
     def should_collect(self, key, value):
-        # type: (Any, Any) -> bool
         """是否收集数据"""
         if value.count < self.min_count:
             return False

@@ -1,4 +1,3 @@
-# encoding: utf-8
 """
 eBPF性能监控工具
 

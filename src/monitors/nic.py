@@ -1,5 +1,4 @@
 #!/usr/bin/env python
-# encoding: utf-8
 """
 低延时网卡（nic）监控器
 
@@ -20,15 +19,12 @@ from ..utils.monitor_data_utils import MonitorDataUtils
 from ..utils.decorators import register_monitor
 from ..utils.process_target_manager import ProcessTargetManager
 
-
 def direction_to_str(direction):
-    # type: (int) -> str
     if direction == 1:
         return "TX"
     elif direction == 2:
         return "RX"
     return "UNK"
-
 
 @register_monitor("nic")
 class NicMonitor(BaseMonitor):
@@ -108,7 +104,6 @@ class NicMonitor(BaseMonitor):
     }
 
     def _initialize(self, config):
-        # type: (dict) -> None
         """可选初始化"""
         self.target_interfaces = list(config.get("target_interfaces") or [])
         self.target_processes = list(config.get("target_processes") or [])
@@ -120,7 +115,6 @@ class NicMonitor(BaseMonitor):
             )
 
     def should_collect(self, key, value):
-        # type: (Any, Any) -> bool
         """过滤逻辑"""
         if not self._ptm.should_include_comm(getattr(key, "comm", b"")):
             return False

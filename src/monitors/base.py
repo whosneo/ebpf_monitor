@@ -1,5 +1,4 @@
 #!/usr/bin/env python
-# encoding: utf-8
 """
 eBPF监控器基类
 
@@ -16,31 +15,13 @@ import re
 import time
 from threading import Thread, Event
 
-# 兼容性导入
-try:
-    from abc import ABC, abstractmethod
-except ImportError:
-    from ..utils.py2_compat import ABC
-    abstractmethod = lambda f: f
-try:
-    from enum import Enum
-except ImportError:
-    from ..utils.py2_compat import Enum
-try:
-    from pathlib import Path
-except ImportError:
-    from ..utils.py2_compat import Path
-try:
-    from typing import Dict, List, Any, Optional
-except ImportError:
-    from ..utils.py2_compat import Dict, List, Any, Optional
+from abc import ABC, abstractmethod
+from enum import Enum
+from pathlib import Path
+from typing import Dict, List, Any, Optional
 
 # 第三方库导入
-try:
-    # noinspection PyUnresolvedReferences
-    from bpfcc import BPF  # pyright: ignore[reportMissingImports]
-except ImportError:
-    from bcc import BPF  # pyright: ignore[reportMissingImports]
+from bcc import BPF
 
 # 本地模块导入
 from ..utils.config_validator import ConfigValidator
@@ -56,7 +37,6 @@ from ..utils.error_taxonomy import (
 )
 from ..utils.monitor_context import MonitorContext
 
-
 class MonitorMode(Enum):
     """监控器模式枚举
     
@@ -66,7 +46,6 @@ class MonitorMode(Enum):
     """
     STATISTICAL = "statistical"  # 统计聚合模式（bio, syscall, kfunc, interrupt, page_fault, context_switch, open）
     EVENT = "event"  # 事件驱动模式（exec）
-
 
 class BaseMonitor(ABC):
     """eBPF监控器基类
@@ -83,20 +62,19 @@ class BaseMonitor(ABC):
     monitor.cleanup()                    # 清理资源
     """
     # 需要验证的tracepoint，子类可以重写
-    REQUIRED_TRACEPOINTS = []  # type: List[str]
+    REQUIRED_TRACEPOINTS = []
 
     # 声明式配置验证模式，子类可以重写
-    CONFIG_SCHEMA = {}  # type: Dict[str, Dict[str, Any]]
+    CONFIG_SCHEMA = {}
 
     # 多表收集：[(map_name, record_type), ...]；None 表示使用默认单表 stats_name
     # 运行时可被实例 __dict__ 覆盖（见 _iter_stats_tables）
-    STATS_TABLES = None  # type: Any
+    STATS_TABLES = None
 
     MONITOR_THREAD_TIMEOUT = 5.0
 
     @classmethod
     def get_default_config(cls):
-        # type: () -> Dict[str, Any]
         """
         获取监控器默认配置
 
@@ -114,7 +92,6 @@ class BaseMonitor(ABC):
 
     @classmethod
     def validate_config(cls, config):
-        # type: (Dict[str, Any]) -> None
         """
         验证监控器配置
         
@@ -145,7 +122,6 @@ class BaseMonitor(ABC):
 
     @classmethod
     def get_monitor_type(cls):
-        # type: () -> str
         """
         获取监控器名称
         
@@ -160,7 +136,6 @@ class BaseMonitor(ABC):
         raise ValueError("监控器类 {} 未在注册表中找到".format(cls.__name__))
 
     def __init__(self, monitor_context, config):
-        # type: (MonitorContext, Dict[str, Any]) -> None
         """
         初始化监控器基类
         
@@ -181,28 +156,28 @@ class BaseMonitor(ABC):
 
         # 运行状态
         self.running = False
-        self.stop_event = Event()  # type: Event
+        self.stop_event = Event()
         # noinspection PyTypeChecker
-        self.monitor_thread = None  # type: Thread
+        self.monitor_thread = None
 
         # 自健康字段（Phase 4）
-        self.last_success_ts = 0.0  # type: float
-        self.collect_error_count = 0  # type: int
-        self.map_lookup_fail_count = 0  # type: int
-        self.reason_category = None  # type: Optional[str]
-        self._cleaned_up = False  # type: bool
+        self.last_success_ts = 0.0
+        self.collect_error_count = 0
+        self.map_lookup_fail_count = 0
+        self.reason_category = None
+        self._cleaned_up = False
 
         # 验证内核要求和依赖
         self._validate_requirements()
 
         # 从config提取配置
-        self.enabled = config.get("enabled")  # type: bool
+        self.enabled = config.get("enabled")
 
         if not self.enabled:
             self.logger.debug("[BaseMonitor] {}监控器未启用".format(self.__class__.__name__))
             return
 
-        self.interval = config.get("interval")  # type: float
+        self.interval = config.get("interval")
 
         # 自动从 CONFIG_SCHEMA 提取配置字段并赋值
         if hasattr(self.__class__, 'CONFIG_SCHEMA') and self.__class__.CONFIG_SCHEMA:
@@ -217,7 +192,6 @@ class BaseMonitor(ABC):
 
     @property
     def mode(self):
-        # type: () -> MonitorMode
         """
         监控器模式
         
@@ -231,7 +205,6 @@ class BaseMonitor(ABC):
         return MonitorMode.STATISTICAL
 
     def _validate_requirements(self):
-        # type: () -> None
         """
         验证内核要求和依赖
 
@@ -245,7 +218,6 @@ class BaseMonitor(ABC):
                     self.logger.warning("[BaseMonitor] Tracepoint {} 可能不可用".format(tp))
 
     def _initialize(self, config):
-        # type: (Dict[str, Any]) -> None
         """
         初始化监控器
         
@@ -254,7 +226,6 @@ class BaseMonitor(ABC):
         pass
 
     def get_extra_cflags(self):
-        # type: () -> List[str]
         """
         每监控器附加 cflags（D23）。
 
@@ -263,7 +234,6 @@ class BaseMonitor(ABC):
         return []
 
     def load_ebpf_program(self):
-        # type: () -> bool
         """
         加载eBPF程序
         
@@ -311,7 +281,6 @@ class BaseMonitor(ABC):
             return False
 
     def get_ebpf_code(self):
-        # type: () -> str
         """
         获取eBPF程序代码
         
@@ -331,7 +300,6 @@ class BaseMonitor(ABC):
 
     @require_bpf_loaded
     def run(self):
-        # type: () -> bool
         """
         开始监控
         
@@ -375,7 +343,6 @@ class BaseMonitor(ABC):
             self._statistical_monitor_loop()
 
     def _on_collect_tick(self):
-        # type: () -> None
         """
         每个统计周期在 pop 前调用。
 
@@ -462,7 +429,6 @@ class BaseMonitor(ABC):
             yield item
 
     def _normalize_stat_row(self, stat_data, record_type):
-        # type: (Dict[str, Any], str) -> Dict[str, Any]
         """默认 no-op。子类可写平字段。record_type 来自 STATS_TABLES 第二元。"""
         return stat_data
 
@@ -531,14 +497,12 @@ class BaseMonitor(ABC):
         return True
 
     def is_thread_alive(self):
-        # type: () -> bool
         """监控线程是否仍存活"""
         if self.monitor_thread is None:
             return False
         return self.monitor_thread.is_alive()
 
     def get_health(self):
-        # type: () -> Dict[str, Any]
         """自健康快照（无 Prometheus exporter）。
 
         ``last_success_age_s`` 在从未成功时为 None，不能写成 0；调用方必须
@@ -614,7 +578,6 @@ class BaseMonitor(ABC):
         self._cleaned_up = True
 
     def is_running(self):
-        # type: () -> bool
         """
         检查是否正在监控
         
@@ -656,7 +619,7 @@ class BaseMonitor(ABC):
     #     例: class MyMonitor:
     #           def _fmt_xxx(self, v): return self.lookup[v]
     #           CSV_COLUMNS = [("xxx", "key", _fmt_xxx)]
-    CSV_COLUMNS = []  # type: List[tuple]
+    CSV_COLUMNS = []
 
     # 声明式控制台格式
     # 支持2种元组格式:
@@ -669,7 +632,7 @@ class BaseMonitor(ABC):
     #     ("fmt", [("k1", fn), "k2"], ["COL1", "COL2"]) — 混合模式+表头
     # 第3个元素是列标题列表，与第2个元素一一对应。
     # 转换函数同CSV_COLUMNS，支持实例方法
-    CONSOLE_FORMAT = None  # type: tuple
+    CONSOLE_FORMAT = None
 
     # 声明式Prometheus指标定义
     # 格式: {
@@ -683,11 +646,10 @@ class BaseMonitor(ABC):
     #   "key"                        — 简单取值 data["key"]
     #   ("k1", "k2")                 — 多键传递给 transform_fn
     # transform_fn 可以是 None（直接使用原始值）或 callable
-    PROMETHEUS_CONFIG = None  # type: dict
+    PROMETHEUS_CONFIG = None
 
     @staticmethod
     def _is_class_defined_method(fn, cls):
-        # type: (Any, type) -> bool
         """
         检查 fn 是否是类 cls 中直接定义的方法（未绑定方法引用）。
         
@@ -704,7 +666,6 @@ class BaseMonitor(ABC):
         return False
 
     def _apply_transform(self, fn, args, col_cls):
-        # type: (Any, list, type) -> Any
         """
         调用转换函数，自动判断是否需要传入 self。
         
@@ -718,7 +679,6 @@ class BaseMonitor(ABC):
     # ==================== 数据提取与格式化 ====================
 
     def _extract_column_value(self, col_def, data):
-        # type: (Any, Dict[str, Any]) -> Any
         """
         根据列定义从data中提取值。
         
@@ -746,7 +706,6 @@ class BaseMonitor(ABC):
 
     @staticmethod
     def _strip_numeric_format(fmt_str):
-        # type: (str) -> str
         """
         将格式字符串中的数字类型符降级为字符串格式。
         
@@ -762,7 +721,6 @@ class BaseMonitor(ABC):
     # ==================== CSV 格式化 ====================
 
     def get_csv_header(self):
-        # type: () -> List[str]
         """
         获取CSV头部字段列表。
         
@@ -772,7 +730,6 @@ class BaseMonitor(ABC):
         return ["timestamp", "time_str"] + self.monitor_csv_header()
 
     def monitor_csv_header(self):
-        # type: () -> List[str]
         """
         获取监控器CSV头部字段。
         
@@ -787,7 +744,6 @@ class BaseMonitor(ABC):
         return []
 
     def format_for_csv(self, data):
-        # type: (Dict[str, Any]) -> Dict[str, Any]
         """
         将事件数据格式化为CSV行数据。
         
@@ -804,7 +760,6 @@ class BaseMonitor(ABC):
         }, **self.monitor_csv_data(data))
 
     def monitor_csv_data(self, data):
-        # type: (Dict[str, Any]) -> Dict[str, Any]
         """
         将事件数据格式化为CSV行数据。
         
@@ -824,7 +779,6 @@ class BaseMonitor(ABC):
     # ==================== 控制台格式化 ====================
 
     def get_console_header(self):
-        # type: () -> str
         """
         获取控制台输出的表头。
         
@@ -836,7 +790,6 @@ class BaseMonitor(ABC):
         return "{:<22} {}".format("TIME", self.monitor_console_header())
 
     def monitor_console_header(self):
-        # type: () -> str
         """
         获取监控器控制台表头。
         
@@ -863,7 +816,6 @@ class BaseMonitor(ABC):
         return ""
 
     def format_for_console(self, data):
-        # type: (Dict[str, Any]) -> str
         """
         将事件数据格式化为控制台输出行。
         
@@ -880,7 +832,6 @@ class BaseMonitor(ABC):
         return "{:<22} {}".format(time_str, self.monitor_console_data(data))
 
     def monitor_console_data(self, data):
-        # type: (Dict[str, Any]) -> str
         """
         将事件数据格式化为控制台数据行。
         
@@ -906,7 +857,6 @@ class BaseMonitor(ABC):
     # ==================== Prometheus 格式化 ====================
 
     def get_prometheus_config(self):
-        # type: () -> dict
         """
         获取Prometheus指标配置
 
@@ -916,7 +866,6 @@ class BaseMonitor(ABC):
         return self.PROMETHEUS_CONFIG or {}
 
     def extract_prometheus_labels(self, data):
-        # type: (Dict[str, Any]) -> Dict[str, str]
         """
         从数据中提取Prometheus标签
         
@@ -949,7 +898,6 @@ class BaseMonitor(ABC):
         return labels
 
     def extract_prometheus_metrics(self, data):
-        # type: (Dict[str, Any]) -> Dict[str, float]
         """
         从数据中提取Prometheus指标值
         

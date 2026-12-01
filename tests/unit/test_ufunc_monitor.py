@@ -1,5 +1,4 @@
 #!/usr/bin/env python
-# encoding: utf-8
 """Unit tests for ufunc monitor (placeholders only, no real trade symbols)."""
 
 import os
@@ -9,7 +8,6 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from src.monitors.ufunc import UfuncMonitor
-
 
 @pytest.fixture
 def ufunc_config(tmp_path):
@@ -32,13 +30,11 @@ def ufunc_config(tmp_path):
         "resolve_from_pid": True,
     }
 
-
 def test_default_enabled_false_in_schema():
     cfg = UfuncMonitor.get_default_config()
     # schema default for enabled comes from base True, but yaml ships false;
     # get_default_config still base enabled True — yaml is the production gate
     assert "targets" in cfg
-
 
 def test_kfunc_still_kprobe_only():
     """Structural: kernel kfunc monitor still kprobe/kallsyms (not uprobe)."""
@@ -51,7 +47,6 @@ def test_kfunc_still_kprobe_only():
     kfunc_c = Path("src/ebpf/kfunc.c").read_text()
     assert "BPF_HASH(kfunc_stats," in kfunc_c
     assert "BPF_HASH(func_stats," not in kfunc_c
-
 
 def test_ufunc_c_entry_key_struct():
     text = Path("src/ebpf/ufunc.c").read_text()
@@ -71,14 +66,12 @@ def test_ufunc_c_entry_key_struct():
     assert "pid_tgid << 32 |" not in code_body
     assert "pid_tgid<<32|" not in code_body
 
-
 def test_build_attach_specs(monitor_context, ufunc_config):
     m = UfuncMonitor(monitor_context, ufunc_config)
     assert len(m._attach_specs) == 2
     assert m._func_id_to_name[0] == "handle_order"
     assert m._func_id_to_name[1] == "match"
     assert m._attach_specs[1]["retprobe"] is True
-
 
 def test_get_ebpf_code_generates_probes(monitor_context, ufunc_config, tmp_path):
     c_src = Path("src/ebpf/ufunc.c").read_text()
@@ -92,7 +85,6 @@ def test_get_ebpf_code_generates_probes(monitor_context, ufunc_config, tmp_path)
     assert "trace_ufunc_ret_1" in code
     assert "PROBE_FUNCTIONS" not in code
     assert "ufunc_entry_store" in code or "ufunc_entry_count_only" in code
-
 
 def test_load_and_attach_uprobe(monitor_context, ufunc_config, tmp_path):
     c_src = Path("src/ebpf/ufunc.c").read_text()
@@ -111,7 +103,6 @@ def test_load_and_attach_uprobe(monitor_context, ufunc_config, tmp_path):
     assert any(u for u in inst._uretprobes)
     assert m.attached_count >= 1
 
-
 def test_soft_wait_missing_binary_returns_true(monitor_context, ufunc_config):
     """Design 4.3.2: load True + waiting_for_process so eBPFMonitor can retry."""
     ufunc_config["targets"] = [
@@ -122,7 +113,6 @@ def test_soft_wait_missing_binary_returns_true(monitor_context, ufunc_config):
     assert m.waiting_for_process is True
     assert m.attached_count == 0
     assert m.bpf is None
-
 
 def test_soft_wait_run_starts_despite_no_bpf(monitor_context, ufunc_config):
     """
@@ -145,7 +135,6 @@ def test_soft_wait_run_starts_despite_no_bpf(monitor_context, ufunc_config):
     assert m.is_thread_alive() is True
     m.stop()
     assert m.is_running() is False
-
 
 def test_soft_wait_run_then_tick_retries_attach(monitor_context, ufunc_config, tmp_path):
     """
@@ -190,11 +179,9 @@ def test_soft_wait_run_then_tick_retries_attach(monitor_context, ufunc_config, t
     assert m.waiting_for_process is False
     m.stop()
 
-
 def test_extra_cflags_with_targets(monitor_context, ufunc_config):
     m = UfuncMonitor(monitor_context, ufunc_config)
     assert "-DENABLE_PID_FILTER=1" in m.get_extra_cflags()
-
 
 def test_normalize_row(monitor_context, ufunc_config):
     m = UfuncMonitor(monitor_context, ufunc_config)
@@ -204,7 +191,6 @@ def test_normalize_row(monitor_context, ufunc_config):
     )
     assert row["func_name"] == "handle_order"
     assert row["tgid"] == 123
-
 
 def test_yaml_ufunc_default_disabled():
     text = Path("config/monitor_config.yaml").read_text()

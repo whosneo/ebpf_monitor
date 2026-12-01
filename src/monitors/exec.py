@@ -1,5 +1,4 @@
 #!/usr/bin/env python
-# encoding: utf-8
 """
 进程执行监控器
 
@@ -14,17 +13,12 @@
 # 标准库导入
 import time
 
-# 兼容性导入
-try:
-    from typing import Dict, List, Any
-except ImportError:
-    from ..utils.py2_compat import Dict, List, Any
+from typing import Dict, List, Any
 
 # 本地模块导入
 from .base import BaseMonitor, MonitorMode
 from ..utils.data_processor import DataProcessor
 from ..utils.decorators import register_monitor
-
 
 @register_monitor("exec")
 class ExecMonitor(BaseMonitor):
@@ -66,17 +60,14 @@ class ExecMonitor(BaseMonitor):
 
     @property
     def mode(self):
-        # type: () -> MonitorMode
         """指定为事件驱动模式"""
         return MonitorMode.EVENT
 
     def _initialize(self, config):
-        # type: (Dict[str, Any]) -> None
         """初始化监控器"""
         self.events_name = "{}_events".format(self.type)
 
     def _configure_ebpf_program(self):
-        # type: () -> None
         """为旧内核附加kprobe，支持多个内核版本的符号名称"""
         # 不同内核版本的execve符号名称：
         # - 3.10 (RHEL 7): sys_execve

@@ -1,5 +1,4 @@
 #!/usr/bin/env python
-# encoding: utf-8
 """系统-wide汇总指标监控器
 
 定期从BPF统计map读取聚合指标，输出系统-wide快照。
@@ -16,7 +15,6 @@ import time
 from .base import BaseMonitor
 from ..utils.decorators import register_monitor
 from ..utils.monitor_data_utils import MonitorDataUtils
-
 
 @register_monitor("system_summary")
 class SystemSummaryMonitor(BaseMonitor):
