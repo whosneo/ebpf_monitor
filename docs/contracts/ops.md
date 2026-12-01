@@ -18,6 +18,8 @@ python3 tools/ops/cli.py smoke --monitor NAME [--seconds 5] [--json]
 
 `3` 不是通过，也不是代码失败；调用方必须区分并记录。Kylin 没有 BCC 时，`doctor` 与 `smoke` 预期返回 `3`；不得把它当成内核路径已验证。
 
+`make doctor` / `make test-kernel` 只便于人工调用；make 会把失败 recipe 折叠为退出码 2，脚本判定请直接调用 `python3 tools/ops/cli.py` 获取 0/1/2/3。
+
 ## 固定类别
 
 `doctor` 与 `smoke` 输出的 `category` 是脚本可判定的稳定字符串：
