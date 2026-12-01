@@ -22,7 +22,7 @@
  *
  * 性能优化：
  * - 使用原子操作(__sync_fetch_and_add)保证并发安全
- * - 兼容内核3.10+（使用lookup+update模式）
+ * - Kylin 4.19；使用 lookup+update 模式
  * - Hash Map大小：10240
  */
 
@@ -182,7 +182,7 @@ static inline void update_trade_stats(u32 category, s64 ret_val, u64 latency_ns)
     __builtin_memcpy(key.comm, comm, TASK_COMM_LEN);
     key.syscall_category = category;
 
-    /* lookup→update→lookup模式，兼容3.10内核 */
+    /* lookup→update→lookup 模式 */
     struct trade_stats_value_t *val = process_trade_stats.lookup(&key);
     if (!val) {
         struct trade_stats_value_t zero = {};

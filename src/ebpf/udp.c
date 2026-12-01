@@ -9,8 +9,8 @@
  * - (进程名, 方向) -> (报文数, 总字节, 延迟统计)
  *
  * 使用的Kprobe：
- * - udp_sendmsg: UDP发送路径（兼容3.10-4.19）
- * - udp_rcv: UDP接收路径（兼容3.10-4.19）
+ * - udp_sendmsg: UDP发送路径
+ * - udp_rcv: UDP接收路径
  *
  * 统计指标：
  * - count: UDP报文数
@@ -22,7 +22,7 @@
  * 性能优化：
  * - 使用原子操作(__sync_fetch_and_add)保证并发安全
  * - min/max使用简单比较(非原子)，避免CAS操作的兼容性问题
- * - 兼容内核3.10+（使用lookup+update模式）
+ * - Kylin 4.19；使用 lookup+update 模式
  * - Hash Map大小：udp_stats=10240, udp_start_ts=10240
  */
 
@@ -88,7 +88,7 @@ static inline void update_udp_stats(char *comm, u32 direction, u64 bytes, u64 ns
     bpf_probe_read(&key.comm, sizeof(key.comm), comm);
     key.direction = direction;
 
-    /* lookup→update→lookup模式，兼容3.10内核 */
+    /* lookup→update→lookup 模式 */
     struct udp_stats_value_t *val = udp_stats.lookup(&key);
     if (!val) {
         struct udp_stats_value_t zero = {};
@@ -116,7 +116,7 @@ static inline void update_udp_stats(char *comm, u32 direction, u64 bytes, u64 ns
 /* ==================== Kprobe处理函数 ==================== */
 
 /* Kprobe: udp_sendmsg - UDP发送路径
- * 兼容内核3.10-4.19
+ * Kylin 4.19
  * 参数: (struct sock *sk, struct msghdr *msg, size_t len)
  */
 int kprobe__udp_sendmsg(struct pt_regs *ctx) {
@@ -156,7 +156,7 @@ int kprobe__udp_sendmsg(struct pt_regs *ctx) {
 }
 
 /* Kprobe: udp_rcv - UDP接收路径
- * 兼容内核3.10-4.19
+ * Kylin 4.19
  * 参数: (struct sk_buff *skb)
  */
 int kprobe__udp_rcv(struct pt_regs *ctx) {

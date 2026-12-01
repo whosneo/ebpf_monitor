@@ -28,11 +28,11 @@
  * 性能优化：
  * - 使用原子操作(__sync_fetch_and_add)保证并发安全
  * - min/max使用简单比较(非原子)，避免CAS操作的兼容性问题
- * - 兼容内核3.10+（使用lookup+update模式）
+ * - Kylin 4.19；使用 lookup+update 模式
  * - Hash Map大小：open_stats=10240, open_entry_times=1024
  * 
  * 兼容性支持：
- * - 支持内核版本：3.10+（CentOS 7）到最新内核
+ * - 目标内核：Kylin 4.19
  * - 用户空间字符串读取：使用 bpf_probe_read 确保最大兼容性
  * 
  * 过滤机制：
@@ -86,7 +86,7 @@ BPF_PERCPU_ARRAY(open_key_heap, struct open_stats_key_t, 1);                    
 /* 辅助函数：安全读取用户空间字符串
  * 
  * 兼容性说明：
- * - 使用 bpf_probe_read 以兼容旧内核（3.10+）
+ * - 使用 bpf_probe_read 读取用户指针
  * - 这是最通用的读取函数，所有内核版本都支持
  * - 在启用 SMAP/SMEP 的新内核上仍然可用（BPF 上下文允许）
  * - 虽然较新内核推荐使用 bpf_probe_read_user_str，但为了最大兼容性选择此函数
@@ -94,7 +94,7 @@ BPF_PERCPU_ARRAY(open_key_heap, struct open_stats_key_t, 1);                    
 static inline int read_user_filename(char *dest, const char __user *src) {
     __builtin_memset(dest, 0, MAX_PATH_LEN);
     
-    // 使用 bpf_probe_read 兼容 3.10+ 所有内核版本
+    // 使用 bpf_probe_read 读取用户指针
     int ret = bpf_probe_read(dest, MAX_PATH_LEN - 1, src);
     if (ret < 0) {
         // 读取失败，标记为未知
@@ -117,7 +117,7 @@ static inline void update_open_stats(
     u64 latency_ns,
     bool is_error
 ) {
-    // 查找或初始化统计（兼容3.10内核，使用lookup+update模式）
+    // 查找或初始化统计（Kylin 4.19，使用 lookup+update 模式）
     struct open_stats_value_t *value = open_stats.lookup(key);
     if (!value) {
         // 不存在，创建新条目

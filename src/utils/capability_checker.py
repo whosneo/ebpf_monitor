@@ -83,28 +83,16 @@ class CapabilityChecker:
         """获取系统架构"""
         return platform.machine()
 
-    def check_minimum_kernel_version(self, min_major=3, min_minor=10):
-        """
-        检查是否满足最低内核版本要求
-
-        Args:
-            min_major: 最低主版本号
-            min_minor: 最低次版本号
-
-        Returns:
-            bool: 是否满足要求
-        """
-        major, minor = self.kernel_version[0], self.kernel_version[1]
-
-        if major > min_major:
+    def check_minimum_kernel_version(self):
+        """检查是否满足 Kylin 目标内核 4.19。"""
+        if self.kernel_version >= (4, 19, 0):
             return True
-        elif major == min_major and minor >= min_minor:
-            return True
-        else:
-            self.logger.warning(
-                "内核版本 {}.{} 低于最低要求 {}.{}".format(major, minor, min_major, min_minor)
+        self.logger.warning(
+            "内核版本 {}.{} 低于 Kylin 目标 4.19".format(
+                self.kernel_version[0], self.kernel_version[1]
             )
-            return False
+        )
+        return False
 
     def check_ebpf_syscall_support(self):
         """
@@ -287,16 +275,6 @@ class CapabilityChecker:
             "bpftool": self.check_bpftool_availability(),
         }
 
-        # 添加版本特定功能
-        major, minor = self.kernel_version[0], self.kernel_version[1]
-
-        capabilities.update({
-            "enhanced_features": (major, minor) >= (4, 18),
-            "enhanced_process_info": (major, minor) >= (5, 0),
-            "new_tracepoints": (major, minor) >= (5, 4),
-            "security_features": (major, minor) >= (5, 8),
-        })
-
         self._capabilities_cache = capabilities
         return capabilities
 
@@ -321,33 +299,6 @@ class CapabilityChecker:
         """检查perf event支持"""
         perf_path = "/proc/sys/kernel/perf_event_paranoid"
         return os.path.exists(perf_path)
-
-    def get_compile_flags(self):
-        """
-        根据内核版本获取eBPF编译标志，可根据需要添加其他编译标志
-
-        Returns:
-            List[str]: 编译标志列表
-        """
-        flags = []
-        major, minor = self.kernel_version[0], self.kernel_version[1]
-
-        # 内核3.x兼容标志（RHEL 7.9, 3.10）
-        if major < 4:
-            flags.append("-DKERNEL_VERSION_3_X")
-
-        # 系统调用包装器支持（Linux 4.17+）
-        # 4.17+ 内核使用 __x64_sys_* 等包装器，参数传递方式不同
-        if (major, minor) >= (4, 17):
-            flags.append("-DKERNEL_VERSION_4_17_PLUS")
-
-        # 增强特性支持（Linux 4.19+）
-        # 4.19+ 内核支持扩展的BPF特性，如 BPF_LSM、循环等
-        if (major, minor) >= (4, 19):
-            flags.append("-DKERNEL_VERSION_4_19_PLUS")
-
-        self.logger.debug("eBPF编译标志: {}".format(flags))
-        return flags
 
     def validate_environment(self):
         """

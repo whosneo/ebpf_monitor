@@ -16,7 +16,7 @@
  * 
  * 性能优化：
  * - 使用原子操作(__sync_fetch_and_add)保证并发安全
- * - 兼容内核3.10+（使用lookup+update模式）
+ * - Kylin 4.19；使用 lookup+update 模式
  * - Hash Map大小：interrupt_stats=10240（约330KB内存）
  */
 

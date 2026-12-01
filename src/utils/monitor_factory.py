@@ -49,10 +49,8 @@ class MonitorFactory:
         self.ebpf_dir = self.context.config_manager.get_ebpf_dir()
         self.logger.debug("eBPF程序目录: {}".format(self.ebpf_dir))
 
-        # eBPF编译标志
-        capability_checker = self.context.get_capability_checker()
-        self.compile_flags = capability_checker.get_compile_flags()
-        self.logger.debug("eBPF编译标志: {}".format(self.compile_flags))
+        # 共享编译标志为空；每监控器的额外标志由 get_extra_cflags() 提供。
+        self.compile_flags = []
 
     def create_monitor(self, monitor_class, monitor_type, config):
         """

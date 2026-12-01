@@ -5,7 +5,7 @@
  *   - 捕获收发包统计、字节、粗略路径延迟
  *   - 关注软件可见队列/缓冲行为（结合 collect_nic_metrics.py 获取硬件队列深度、ring、bql、softnet）
  *   - 低开销聚合（内核 map 累积）
- *   - 兼容 3.10+ 内核，使用 kprobe + lookup/update 模式
+ *   - Kylin 4.19；使用 kprobe + lookup/update 模式
  *
  * 核心指标（文档计划）：
  *   - 硬件队列深度（主要通过 collect_nic_metrics 采集 ethtool/sysfs；eBPF 辅助软件视图）
@@ -105,7 +105,7 @@ static inline void update_nic_stats(char *comm, u32 direction, u64 bytes, u64 la
 /* ==================== TX 路径 ==================== */
 
 /* kprobe: dev_hard_start_xmit （TX 硬件启动，网卡级接近点）
- * 兼容老内核常见符号。参数大致：(struct sk_buff *skb, struct net_device *dev)
+ * Kylin 4.19 常见符号。参数大致：(struct sk_buff *skb, struct net_device *dev)
  */
 int kprobe__dev_hard_start_xmit(struct pt_regs *ctx) {
     u64 pid_tgid = bpf_get_current_pid_tgid();

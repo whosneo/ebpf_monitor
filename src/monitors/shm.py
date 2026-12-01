@@ -127,30 +127,27 @@ class ShmMonitor(BaseMonitor):
         self._ptm = ProcessTargetManager(self.target_processes, self.logger)
 
     def _configure_ebpf_program(self):
-        """多符号回退附加 SHM kprobe/kretprobe（兼容 3.10 与 4.17+ 内核）。
-
-        不依赖 BCC 自动 kprobe__* 名（现代内核无裸名 shmat 等）。
-        """
+        """按 Kylin 4.19 的符号附加 SHM kprobe/kretprobe。"""
         # (fn_name, is_retprobe, symbol_candidates)
         # shmat 优先 do_shmat：直接参数 ABI，避免 __x64_sys_* 嵌套 pt_regs
         # shmctl 优先 __x64_sys_shmctl：C 侧使用包装器参数读取
         probe_specs = [
             ("trace_shmget_entry", False,
-             ["ksys_shmget", "__x64_sys_shmget", "sys_shmget"]),
+             ["ksys_shmget", "__x64_sys_shmget"]),
             ("trace_shmget_return", True,
-             ["ksys_shmget", "__x64_sys_shmget", "sys_shmget"]),
+             ["ksys_shmget", "__x64_sys_shmget"]),
             ("trace_shmat_entry", False,
-             ["do_shmat", "__x64_sys_shmat", "sys_shmat"]),
+             ["do_shmat", "__x64_sys_shmat"]),
             ("trace_shmat_return", True,
-             ["do_shmat", "__x64_sys_shmat", "sys_shmat"]),
+             ["do_shmat", "__x64_sys_shmat"]),
             ("trace_shmdt_entry", False,
-             ["ksys_shmdt", "__x64_sys_shmdt", "sys_shmdt"]),
+             ["ksys_shmdt", "__x64_sys_shmdt"]),
             ("trace_shmdt_return", True,
-             ["ksys_shmdt", "__x64_sys_shmdt", "sys_shmdt"]),
+             ["ksys_shmdt", "__x64_sys_shmdt"]),
             ("trace_shmctl_entry", False,
-             ["__x64_sys_shmctl", "sys_shmctl"]),
+             ["__x64_sys_shmctl"]),
             ("trace_shmctl_return", True,
-             ["__x64_sys_shmctl", "sys_shmctl"]),
+             ["__x64_sys_shmctl"]),
         ]
 
         attached = 0

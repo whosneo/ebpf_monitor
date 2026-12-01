@@ -24,7 +24,7 @@
  *
  * 性能优化：
  * - 使用原子操作(__sync_fetch_and_add)保证并发安全
- * - 兼容内核3.10+（使用lookup+update模式）
+ * - Kylin 4.19；使用 lookup+update 模式
  * - Hash Map大小：10240
  */
 
@@ -88,7 +88,7 @@ static inline void update_shm_stats(u32 shmid, char *comm, u64 ns, int ret) {
     key.shmid = shmid;
     bpf_probe_read(&key.comm, sizeof(key.comm), comm);
 
-    /* lookup→update→lookup模式，兼容3.10内核 */
+    /* lookup→update→lookup 模式 */
     struct shm_stats_value_t *val = shm_stats.lookup(&key);
     if (!val) {
         struct shm_stats_value_t zero = {};
@@ -145,21 +145,17 @@ static inline void update_shm_segment(u32 shmid, int op_type, int ret) {
  * 参数读取约定：
  * - shmget/shmdt 入口不依赖寄存器参数
  * - shmat 优先挂 do_shmat（直接参数 ABI）
- * - shmctl 常仅有 __x64_sys_shmctl（4.17+ 包装器，嵌套 pt_regs）
+ * - shmctl 常仅有 __x64_sys_shmctl（__x64_sys_* 包装器，嵌套 pt_regs）
  */
 
-/* 从 4.17+ 系统调用包装器中读取第 1 个用户参数 */
+/* 从 __x64_sys_* 包装器中读取第 1 个用户参数 */
 static inline int shm_sys_arg1(struct pt_regs *ctx) {
-#ifdef KERNEL_VERSION_4_17_PLUS
     struct pt_regs *real_regs = (struct pt_regs *)PT_REGS_PARM1(ctx);
     unsigned long arg1 = 0;
     if (real_regs) {
         bpf_probe_read(&arg1, sizeof(arg1), &real_regs->di);
     }
     return (int)arg1;
-#else
-    return (int)PT_REGS_PARM1(ctx);
-#endif
 }
 
 /* Kprobe: shmget - 创建/获取共享内存段 */

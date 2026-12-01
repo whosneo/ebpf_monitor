@@ -25,7 +25,7 @@
  * 
  * 性能优化：
  * - 使用原子操作(__sync_fetch_and_add)保证并发安全
- * - 兼容内核3.10+（使用lookup+update模式）
+ * - Kylin 4.19；使用 lookup+update 模式
  * - Hash Map大小：page_fault_stats=10240（约240KB内存）
  */
 
@@ -96,7 +96,7 @@ static inline void update_page_fault_stats(u32 fault_type, u32 cpu) {
     key.fault_type = fault_type;
     key.cpu = cpu;
     
-    // 兼容3.10内核：使用lookup + update模式
+    // 使用 lookup + update 模式
     struct stats_value_t *val = page_fault_stats.lookup(&key);
     if (val) {
         // 已存在，原子递增

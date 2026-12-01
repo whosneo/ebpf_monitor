@@ -68,36 +68,12 @@ class ExecMonitor(BaseMonitor):
         self.events_name = "{}_events".format(self.type)
 
     def _configure_ebpf_program(self):
-        """为旧内核附加kprobe，支持多个内核版本的符号名称"""
-        # 不同内核版本的execve符号名称：
-        # - 3.10 (RHEL 7): sys_execve
-        # - 4.17+ (x86_64): __x64_sys_execve
-        # - 某些发行版: do_execve, do_execveat
-        execve_symbols = [
-            "__x64_sys_execve",  # 4.17+ x86_64 (最常见)
-            "__ia32_sys_execve",  # 4.17+ x86 32位
-            "sys_execve",  # 3.10 等老内核
-        ]
-
-        attached = False
-        last_error = None
-
-        for symbol in execve_symbols:
-            try:
-                self.bpf.attach_kprobe(event=symbol, fn_name="trace_execve_entry")
-                self.logger.info("成功附加kprobe到 {}".format(symbol))
-                attached = True
-                break
-            except Exception as e:
-                last_error = e
-                self.logger.debug("无法附加到 {}，跳过: {}".format(symbol, e))
-                continue
-
-        if not attached:
-            self.logger.error("无法附加kprobe到任何execve符号，最后的错误: {}".format(last_error))
-            raise RuntimeError("Failed to attach kprobe to any execve symbol: {}".format(last_error))
-
-        # 绑定事件处理函数
+        """附加 Kylin 4.19 的 __x64_sys_execve kprobe。"""
+        self.bpf.attach_kprobe(
+            event="__x64_sys_execve",
+            fn_name="trace_execve_entry",
+        )
+        self.logger.info("成功附加 kprobe 到 __x64_sys_execve")
         self.bpf[self.events_name].open_perf_buffer(self._handle_event)
 
     def _poll_events(self):

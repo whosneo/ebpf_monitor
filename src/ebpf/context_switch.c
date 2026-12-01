@@ -66,11 +66,11 @@ static inline void update_switch_stats(
     struct switch_key_t key = {};
     __builtin_memset(&key, 0, sizeof(key));
     
-    // 设置Key字段（兼容3.10内核，使用bpf_probe_read）
+    // 设置Key字段（Kylin 4.19，使用 bpf_probe_read）
     bpf_probe_read(&key.comm, sizeof(key.comm), comm);
     key.cpu = cpu;
     
-    // 查找或初始化统计（兼容3.10内核，使用lookup+update模式）
+    // 查找或初始化统计（Kylin 4.19，使用 lookup+update 模式）
     struct switch_value_t *value = context_switch_stats.lookup(&key);
     if (!value) {
         // 不存在，创建新条目
