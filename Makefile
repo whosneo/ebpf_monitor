@@ -1,5 +1,5 @@
 # 单一命令入口。所有会执行仓库代码的目标必须在 Kylin 虚拟机运行：
-#   ssh kylin 'cd ~/ebpf_monitor_verify && make check'
+#   ssh kylin 'cd ~/ebpf && make check'
 # 本机只允许 git/grep/读取；详见 AGENTS.md「验证」。
 
 PYTHON ?= python3

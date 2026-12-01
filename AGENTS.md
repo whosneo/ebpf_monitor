@@ -23,17 +23,20 @@
 所有需要执行代码的验证，必须把代码复制到 **kylin 虚拟机**执行：
 
 ```bash
-# 同步到 Kylin（rsync 已安装；--delete 清理远端陈旧文件）
+# 同步到 Kylin 唯一目标 ~/ebpf（rsync 已安装；--delete 清理远端陈旧代码）
+# 以下目录是 Kylin 真机证据，不同步、不删除：
+#   logs/ reports/ output/ temp/ .kilo/ analysis/reports/ analysis/daily_data/
 rsync -a --delete \
   --exclude='.git' --exclude='.venv' --exclude='.pytest_cache' --exclude='__pycache__' \
-  --exclude='output/*.csv' --exclude='logs/*.log*' \
-  ./ kylin:~/ebpf_monitor_verify/
+  --exclude='logs/' --exclude='reports/' --exclude='output/' --exclude='temp/' --exclude='.kilo/' \
+  --exclude='analysis/reports/' --exclude='analysis/daily_data/' \
+  ./ kylin:~/ebpf/
 
 # 单元测试（Kylin 为 Python 3.7.9，无 BCC；conftest 会 mock BCC）
-ssh kylin 'cd ~/ebpf_monitor_verify && python3 -m pytest tests/ -q'
+ssh kylin 'cd ~/ebpf && python3 -m pytest tests/ -q'
 
 # 工具/契约检查
-ssh kylin 'cd ~/ebpf_monitor_verify && python3 tools/factcheck/check.py && python3 tools/sourcecheck/check.py'
+ssh kylin 'cd ~/ebpf && python3 tools/factcheck/check.py && python3 tools/sourcecheck/check.py'
 ```
 
 - Kylin 只用于单元测试、契约检查与静态工具；它没有 BCC，**不得**把 Kylin 的 unit 结果当成内核路径已验证。
