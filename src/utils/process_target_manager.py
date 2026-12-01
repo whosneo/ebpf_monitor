@@ -186,7 +186,7 @@ class ProcessTargetManager:
 
     @staticmethod
     def _as_key(table, pid):
-        """尽量构造与 table.Key 兼容的 key。"""
+        """构造 table.Key 可用的 key。"""
         Key = getattr(table, "Key", None)
         if Key is not None:
             try:

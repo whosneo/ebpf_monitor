@@ -593,7 +593,7 @@ class BaseMonitor(ABC):
     #     ("列名", "数据键", transform_fn)           — 单键转换
     #     ("列名", ("键1","键2"), transform_fn)      — 多键转换
     #   CONSOLE_FORMAT 支持2种元组格式:
-    #     二元组（向后兼容）:
+    #     二元组格式:
     #       ("格式串", ["键1", "键2"])                  — 简单格式化
     #       ("格式串", [("键1", fn), "键2"])            — 混合模式
     #     三元组（推荐，自动表头）:
@@ -621,7 +621,7 @@ class BaseMonitor(ABC):
 
     # 声明式控制台格式
     # 支持2种元组格式:
-    #   二元组（向后兼容）:
+    #   二元组格式:
     #     ("fmt", ["k1", "k2"])                        — 简单映射
     #     ("fmt", [("k1", fn), "k2"])                  — 混合模式
     #     ("fmt", [("k1", fn), (("k1","k2"), fn)])     — 全转换
@@ -793,7 +793,7 @@ class BaseMonitor(ABC):
         
         如果 CONSOLE_FORMAT 为三元组 (fmt, keys, headers)，自动使用 headers 列表
         格式化为表头文字，数字格式自动降级为字符串格式。
-        如果为二元组 (fmt, keys)，返回格式字符串（向后兼容）。
+        如果为二元组 (fmt, keys)，返回格式字符串。
         否则子类需重写此方法。
         
         Returns:
@@ -809,7 +809,7 @@ class BaseMonitor(ABC):
                     return header_fmt.format(*headers)
                 except (IndexError, KeyError):
                     return " | ".join(str(h) for h in headers)
-            # 二元组（向后兼容）: 返回格式字符串
+            # 二元组格式: 返回格式字符串
             return fmt_str
         return ""
 
@@ -867,7 +867,7 @@ class BaseMonitor(ABC):
         """
         从数据中提取Prometheus标签
         
-        标签定义格式（与CSV_COLUMNS兼容）:
+        标签定义格式（与 CSV_COLUMNS 对应）:
           ("label_name", "data_key")                   — 简单映射
           ("label_name", "data_key", transform_fn)     — 带转换
           ("label_name", ("k1","k2"), transform_fn)    — 多键转换

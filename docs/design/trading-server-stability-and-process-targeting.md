@@ -797,7 +797,7 @@ Phase 4：依赖日志/健康 JSON 的人工或外部 log 检查。
 | 阶段 | 内容 | 回滚 | 主要 PR |
 |------|------|------|---------|
 | Phase 0 | process_trade map/IPC 行模型；udp/nic 过滤与死配置 | revert | PR-00, PR-01, PR-02 |
-| Phase 1 | PTM + 接入 | 行为兼容 | PR-03, PR-04 |
+| Phase 1 | PTM + 接入 | 行为一致 | PR-03, PR-04 |
 | Phase 2 | pid_allow + get_extra_cflags（写新删旧） | 空 targets 即无宏 | PR-05 |
 | Phase 3 | ufunc（默认 false） | 不启用 | PR-06, PR-07 |
 | Phase 4 | watchdog 双条件+退避、CSV retention、get_health | watchdog_enabled:false | PR-08 余下, PR-09, PR-10 |

@@ -215,7 +215,7 @@ class CsvWriter:
         try:
             entries = list(self.output_dir.iterdir()) if hasattr(self.output_dir, "iterdir") else []
             if not entries:
-                # 兼容 pathlib 路径或普通字符串路径
+                # 接受 pathlib 路径或普通字符串路径
                 root = str(self.output_dir)
                 if os.path.isdir(root):
                     entries = [Path(root) / n for n in os.listdir(root)]

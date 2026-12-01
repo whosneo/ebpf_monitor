@@ -207,7 +207,7 @@ def check_dependencies(root):
     problems = []
     facts = _read(root, FACTS_PATH)
     if facts is None:
-        return ["{}: 缺少兼容性事实入口".format(FACTS_PATH)]
+        return ["{}: 缺少环境事实入口".format(FACTS_PATH)]
     for name in FACT_ROWS:
         if not re.search(r"^\|\s*{}\s*\|".format(re.escape(name)), facts, re.M):
             problems.append("{}: 缺少组件行 {}".format(FACTS_PATH, name))

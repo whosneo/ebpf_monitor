@@ -139,7 +139,7 @@ generate_date_range() {
 # open数据特殊处理：路径归类 + 字段精简
 process_open_line() {
     # 路径归类（多个模式）+ 字段精简（只保留前8个字段）
-    # 使用-E选项支持扩展正则表达式（兼容macOS和Linux）
+    # 使用 -E 选项支持扩展正则表达式
     sed -E \
         -e 's|/home/czce/ats/zmb/topic/[0-9]+/[0-9]{20}\.|/home/czce/ats/zmb/topic/[TOPIC_ID]/*.|g' \
         -e 's|/home/czce/ats/zmb/topic/[0-9]+|/home/czce/ats/zmb/topic/[TOPIC_ID]|g' \

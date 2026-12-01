@@ -27,7 +27,7 @@
  * 
  * 性能优化：
  * - 使用原子操作(__sync_fetch_and_add)保证并发安全
- * - min/max使用简单比较(非原子)，避免CAS操作的兼容性问题
+ * - min/max 使用简单比较（非原子），避免 CAS 竞争
  * - Kylin 4.19；使用 lookup+update 模式
  * - Hash Map大小：open_stats=10240, open_entry_times=1024
  * 
