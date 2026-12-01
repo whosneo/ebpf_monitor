@@ -23,9 +23,11 @@
 所有需要执行代码的验证，必须把代码复制到 **kylin 虚拟机**执行：
 
 ```bash
-# 同步到 Kylin（Kylin 没有 rsync，用 tar over ssh）
-tar --exclude='.git' --exclude='.venv' --exclude='.pytest_cache' --exclude='__pycache__' \
-  -czf - . | ssh kylin 'rm -rf ~/ebpf_monitor_verify && mkdir -p ~/ebpf_monitor_verify && tar xzf - -C ~/ebpf_monitor_verify'
+# 同步到 Kylin（rsync 已安装；--delete 清理远端陈旧文件）
+rsync -a --delete \
+  --exclude='.git' --exclude='.venv' --exclude='.pytest_cache' --exclude='__pycache__' \
+  --exclude='output/*.csv' --exclude='logs/*.log*' \
+  ./ kylin:~/ebpf_monitor_verify/
 
 # 单元测试（Kylin 为 Python 3.7.9，无 BCC；conftest 会 mock BCC）
 ssh kylin 'cd ~/ebpf_monitor_verify && python3 -m pytest tests/ -q'
