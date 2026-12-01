@@ -5,69 +5,7 @@
 import pytest
 from unittest.mock import MagicMock
 
-from src.monitors.base import BaseMonitor, MonitorMode
-from src.utils.decorators import register_monitor
-
-
-@register_monitor("tcp_connection")
-class TcpConnectionMonitor(BaseMonitor):
-    """TCP连接状态监控器 - 追踪 TCP 连接状态变迁"""
-
-    CONFIG_SCHEMA = {
-        "interval": {
-            "type": int,
-            "required": False,
-            "default": 5,
-            "min": 1,
-        }
-    }
-
-    # 统计 map 名 - 与 C 端 BPF 程序保持一致（D24 约定）
-    STATS_TABLES = [("tcp_stats", "default")]
-
-    CSV_COLUMNS = [
-        ("timestamp", "timestamp"),
-        ("time_str", "time_str"),
-        ("state", "state"),
-        ("state_str", "state_str"),
-        ("count", "count"),
-        ("total_ns", "total_ns"),
-    ]
-
-    CONSOLE_FORMAT = (
-        "{:<8} {:>6} {:>8} {:>10}",
-        ["state", "state_str", "count", "total_ns"],
-        ["STATE", "STATE_STR", "COUNT", "TOTAL_NS"],
-    )
-
-    PROMETHEUS_CONFIG = {
-        "labels": [("state", "state")],
-        "metrics": [
-            ("tcp_connections", "gauge", "TCP connections per state", "count", None),
-        ],
-    }
-
-    def _initialize(self, config):
-        """初始化 TCP 连接监控器"""
-        self.interval = int(config.get("interval") or 5)
-
-    def should_collect(self, key, value):
-        """始终收集"""
-        return True
-
-    def _normalize_stat_row(self, stat_data, record_type):
-        """从stat_data中提取字段；未找到键时返回默认值"""
-        out = dict(stat_data)
-        # 确保所有声明式列都有默认值
-        for col in ["state", "state_str", "count", "total_ns"]:
-            if col not in out:
-                out[col] = 0 if col != "state_str" else "UNKNOWN"
-        # 确保时间字段存在
-        if "timestamp" not in out:
-            out["timestamp"] = time.time()
-        if "time_str" not in out:
-            out["time_str"] = MonitorDataUtils.format_timestamp(out["timestamp"])
-        return out
+from src.monitors.tcp_connection import TcpConnectionMonitor
 
 
 class TestTcpConnectionMonitor:

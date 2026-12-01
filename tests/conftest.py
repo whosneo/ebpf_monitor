@@ -127,6 +127,10 @@ def _install_bcc_mock():
     sys.modules["bcc"] = mock_bcc
     mock_bpfcc = types.ModuleType("bpfcc")
     mock_bpfcc.BPF = MockBPF
+    # syscall 监控器会 `from bpfcc import syscall`；单元测试不需要真实号码表。
+    mock_bpfcc.syscall = types.SimpleNamespace(
+        syscall_name=lambda nr: "syscall_{}".format(nr)
+    )
     sys.modules["bpfcc"] = mock_bpfcc
     return MockBPF
 

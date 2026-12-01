@@ -67,7 +67,7 @@ class FdcountMonitor(BaseMonitor):
     def _normalize_stat_row(self, stat_data, record_type):
         """归一化统计行，提取 fd_count 相关字段"""
         out = dict(stat_data)
-        out["comm"] = __import__('src.utils.monitor_data_utils').monitor_data_utils.decode_comm(out.get("comm", b""))
+        out["comm"] = decode_comm(out.get("comm", b""))
         out["pid"] = int(out.get("pid") or 0)
         out["fd_count"] = int(out.get("fd_count") or 0)
         return out
