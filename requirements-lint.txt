@@ -1,0 +1,4 @@
+# 静态检查工具；版本只在 docs/FACTS.md 登记
+ruff==0.17.6
+vermin==1.9.2
+basedpyright>=1.40; python_version >= "3.10"

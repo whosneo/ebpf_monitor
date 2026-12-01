@@ -51,7 +51,9 @@ Grafana 仪表板与告警规则样例见 `config/` 及 docs/USER_GUIDE.md（需
 
 ## 代码质量与测试
 
-- 测试：`source .venv/bin/activate && python -m pytest tests/ -q`
-- 新监控器必须配套 unit + smoke 测试（使用 DI mock）。
+- 全量检查：`make check`（在 Kylin 虚拟机执行；包含 ruff、vermin 2.7 兼容检查、契约校验、源码红线、pytest 与工具用例）。
+- 仅测试：`source .venv/bin/activate && python -m pytest tests/ -q`
+- 新监控器必须配套 unit + smoke 测试（使用 DI mock），并更新 `docs/contracts/monitors.md`。
+- 本机不执行仓库代码；执行类验证统一复制到 Kylin，详见 `AGENTS.md`「验证」。
 
 所有变更必须符合 ADR 规则：只记录当前事实或有明确验收标准的短期目标，无愿景语言。

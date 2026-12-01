@@ -1,0 +1,30 @@
+[tool.ruff]
+# Ruff 不支持 Python 2 语法目标；这里只做 py37 语法/未定义名检查。
+# Python 2.7 兼容性由 `vermin -t=2.7-` 单独守门，见 Makefile 的 py-check。
+target-version = "py37"
+line-length = 120
+exclude = [
+    ".venv",
+    ".git",
+    ".pytest_cache",
+    "__pycache__",
+    "output",
+    "logs",
+    "temp",
+    "analysis/reports",
+    "analysis/daily_data",
+]
+
+[tool.ruff.lint]
+# 先只启用跨版本安全的语法/未定义名规则；不启用会建议 f-string 等 py3 专属改写的规则。
+select = ["E9", "F63", "F7", "F82"]
+
+[tool.basedpyright]
+# basedpyright 需要 Python 3.10+ 运行；Kylin 只有 3.7，因此它不进入 Kylin 门禁。
+# 该配置供 Python 3.10+ 的 CI/开发机在验证后启用。
+pythonVersion = "3.7"
+typeCheckingMode = "basic"
+include = ["tools", "tests"]
+exclude = ["src", "main.py", "analysis"]
+reportMissingImports = "none"
+reportMissingTypeStubs = "none"
