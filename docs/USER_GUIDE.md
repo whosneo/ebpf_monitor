@@ -30,7 +30,7 @@ sudo python main.py -d
 
 ## Prometheus + Grafana + 告警
 
-- Prometheus：config/prometheus.yml + 代码中 declarative PROMETHEUS_CONFIG（默认端口 9200，可在 prometheus: 节下配置 enabled/port）。
+- Prometheus：`PROMETHEUS_CONFIG` 是声明式指标提取辅助；本程序**不提供 HTTP exporter，也不监听 9200**。`config/prometheus.yml` 供外部抓取自行接入。
 - Grafana：config/grafana/ 下的 dashboards 与 provisioning。
 - 告警规则：config/alert_rules.yml（当前包含 bio、syscall、shm、process_trade、nic 等）。
 
@@ -39,7 +39,7 @@ sudo python main.py -d
 prometheus --config.file=config/prometheus.yml
 ```
 
-详细集成步骤与示例面板见本指南后续或 ROADMAP #5 相关内容。
+外部 Prometheus/Grafana 的抓取与面板配置由使用方负责；本仓库只提供样例配置。
 
 ## 数据输出与分析
 
@@ -50,7 +50,7 @@ prometheus --config.file=config/prometheus.yml
   cd analysis
   python analyzer.py --date 20260615 --type nic
   ```
-  analyzer 支持 exec/bio/syscall/open/kfunc/interrupt/page_fault/nic 的完整排名、延迟分布等（每次 `--type` 只能指定单个监控器，或用 `--type all` 分析全部；nic 当前为基础统计，队列深度分析与 spike 报告自动集成计划在 Phase 5 进一步增强；udp/process_trade 暂未接入 analyzer，仅有 CSV/Prometheus 输出）。
+  analyzer 支持 exec/bio/syscall/open/kfunc/interrupt/page_fault/nic/udp/process_trade/ufunc 的接入（每次 `--type` 只能指定单个监控器，或用 `--type all` 分析全部；nic 当前为基础统计；context_switch/shm 尚未接入 analyzer）。
 
 报告默认保存到 reports/<hostname>/。
 
@@ -75,15 +75,15 @@ monitors:
 - 核心指标：硬件队列深度、缓冲区占用、收发延迟（与 socket 层对比）。
 - 实现：通用 netdev/napi + tracepoint/kprobe（driver specific 符号为占位；待真实硬件验证后填充）。
 - 验证：已完成 ROADMAP Phase 2 spike（见 analysis/nic_spike_verification.md），推荐统计聚合模式。辅助使用 analysis/collect_nic_metrics.py --product SWIFT-2200N。
-- 分析：analyzer 已有 analyze_nic 基础统计；queue_depth_analysis + spike 报告自动集成计划在 Phase 5 进一步增强。
+- 分析：analyzer 已有 analyze_nic 基础统计。
 - 当前状态：nic.py + nic.c 已实现并集成到主流程/配置/Prometheus/告警；默认禁用，等待真实硬件上验证后再默认启用。
 
 ## 注意事项与限制
 
 - 必须 root 或具备 CAP_BPF 能力。
-- 集成测试（tests/ 中的 integration）需真实 Linux + bcc + 对应硬件，默认 skip。
+- 单元测试用 mock BCC，不需要 root；真机加载/采集由 `tools/ops` 的 doctor/smoke 与 `verification/cases/` 承担。
 - 任何新能力必须遵守硬约束（BCC 路线、无愿景文档）。
-- 下一阶段工作唯一来源：docs/ROADMAP.md（执行顺序 1-2-4-5-3；当前正按顺序推进 Phase 2 spike + 测试框架 + nic 实现）。
+- 下一阶段工作唯一来源：docs/ROADMAP.md。
 
 更多细节与验收标准见 ROADMAP.md 和 docs/adr/0001-documentation-strategy-and-core-constraints.md。
 
