@@ -8,7 +8,7 @@
 
 本项目是**eBPF 监控系统**，基于 eBPF + BCC 实现低开销系统监控。
 
-**当前支持的监控器（共 13 个）**：
+**当前支持的监控器（13 active + 7 experimental，唯一事实表见 `docs/contracts/monitors.md`）**：
 - **exec**：进程执行监控（事件模式）。
 - **open / bio / syscall / interrupt / page_fault / context_switch**：系统级聚合统计。
 - **kfunc**：内核函数 kprobe（`/proc/kallsyms`），**不是**用户态 uprobe；代码/配置/注册名均为 `kfunc`（map `kfunc_stats`）。

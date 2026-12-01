@@ -2,12 +2,12 @@
 
 ## 概述
 
-本文档描述当前 eBPF 系统监控工具的实际架构。项目是 eBPF 监控系统，基于 eBPF + BCC 实现低开销监控，支持 **13 个监控器**（含 ufunc 用户态函数、nic 低延时网卡 for SWIFT-2200N），输出 CSV/控制台；`PROMETHEUS_CONFIG` 为声明式提取辅助（**无**内置 Prometheus HTTP exporter）。
+本文档描述当前 eBPF 系统监控工具的实际架构。项目是 eBPF 监控系统，基于 eBPF + BCC 实现低开销监控，支持 **13 个 active 监控器与 7 个 experimental 监控器**（含 ufunc 用户态函数、nic 低延时网卡 for SWIFT-2200N；唯一事实表见 `docs/contracts/monitors.md`），输出 CSV/控制台；`PROMETHEUS_CONFIG` 为声明式提取辅助（**无**内置 Prometheus HTTP exporter）。
 
 ## 当前真实状态
 
-**支持的监控器（13 个，当前真实状态）**：
-exec（事件）、open、bio、syscall、**kfunc**（内核 kprobe）、interrupt、page_fault、context_switch、udp、shm、process_trade、nic、**ufunc**（BCC uprobe，默认 disabled）。
+**支持的监控器（13 active + 7 experimental，当前真实状态）**：
+exec（事件）、open、bio、syscall、**kfunc**（内核 kprobe）、interrupt、page_fault、context_switch、udp、shm、process_trade、nic、**ufunc**（BCC uprobe，默认 disabled）。experimental：fdcount、cache_miss、memory_pressure、queue_depth、tcp_connection、tcp_full、system_summary；详见契约表。
 
 **nic（低延时网卡）**：已实现（聚合统计，关注队列深度/缓冲区/延迟，针对 SWIFT-2200N）。默认 `enabled: false`，driver-specific 符号为占位，待真实硬件验证后启用；辅助采集 collect_nic_metrics.py 已支持。
 

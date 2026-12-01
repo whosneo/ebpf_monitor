@@ -133,8 +133,10 @@ ipython_config.py
 # 任务记录
 .tasks/
 
-# bcc-tools
+# bcc-tools（系统安装目录）；仓库自身的 tools/ 需要跟踪
 tools/
+!tools/
+!tools/**
 
 # 日志文件
 logs/*.log

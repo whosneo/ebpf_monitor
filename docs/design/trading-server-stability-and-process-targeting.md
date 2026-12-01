@@ -25,7 +25,7 @@
 
 ## 1. Overview
 
-本项目是基于 **eBPF + BCC** 的 Linux 监控系统，面向交易环境（ZMB/ZME 中间件、低延时网卡 SWIFT-2200N、UDP、SHM 等），当前已有 12 个监控器、守护进程模式、CSV/Console 输出，以及声明式 `PROMETHEUS_CONFIG` 提取辅助（**无**内置 HTTP exporter，见 §9）。用户目标是：在运行交易系统的服务器上**长期稳定运行**，依赖 eBPF 持续采集性能数据，并支持对**指定名称的多个进程**采集其内部函数调用与系统级信息。
+本项目是基于 **eBPF + BCC** 的 Linux 监控系统，面向交易环境（ZMB/ZME 中间件、低延时网卡 SWIFT-2200N、UDP、SHM 等），当前已有 13 个 active 监控器与 7 个 experimental 监控器（唯一事实表见 `docs/contracts/monitors.md`）、守护进程模式、CSV/Console 输出，以及声明式 `PROMETHEUS_CONFIG` 提取辅助（**无**内置 HTTP exporter，见 §9）。用户目标是：在运行交易系统的服务器上**长期稳定运行**，依赖 eBPF 持续采集性能数据，并支持对**指定名称的多个进程**采集其内部函数调用与系统级信息。
 
 与目标对照后，核心缺口有三：（1）`kfunc` 仅做**内核 kprobe**，无用户态 uprobe；（2）进程名过滤分散且部分配置项声明后未生效；（3）守护进程与多监控器运行时缺少健康度、隔离重启、map 压力、磁盘保留，难以作为生产常驻进程。
 
@@ -63,7 +63,7 @@ main.py
 | 守护 | `src/utils/daemon_manager.py` | 双 fork、PID 文件、SIGTERM **整进程** stop |
 | eBPF C | `src/ebpf/*.c` | BCC 编译时加载，map 名约定 `{type}_stats` |
 
-**监控器清单（12 个，已核实）**
+**监控器清单（历史设计表，当前事实以 `docs/contracts/monitors.md` 为准）**
 
 | 名称 | 模式 | 过滤能力 | 备注 |
 |------|------|----------|------|
