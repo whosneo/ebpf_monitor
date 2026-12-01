@@ -13,7 +13,6 @@
     ConfigValidator.validate_bool(config.get("show_errors_only"), "show_errors_only")
 """
 
-from typing import Dict, Any, List, Optional, Union
 
 class ConfigValidator:
     """

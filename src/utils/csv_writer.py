@@ -11,10 +11,10 @@ import os
 import time
 
 from pathlib import Path
-from typing import Dict, Any, TextIO, List, TYPE_CHECKING, Optional
+from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from ..monitors.base import BaseMonitor
+    pass
 
 def select_files_for_retention(files_with_mtime_size, max_age_days, max_total_bytes, max_files):
     """

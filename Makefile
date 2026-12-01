@@ -8,7 +8,7 @@ VERMIN ?= vermin
 DURATION ?= 5
 MONITOR ?=
 
-.PHONY: setup py-check typecheck lint factcheck sourcecheck test test-tools check doctor smoke test-kernel
+.PHONY: setup py-check lint factcheck sourcecheck test test-tools check doctor smoke test-kernel
 
 setup:
 	$(PYTHON) -m venv .venv
@@ -19,10 +19,6 @@ setup:
 py-check:
 	$(RUFF) check .
 	$(VERMIN) -t=3.7- --no-tips --violations src main.py
-
-# basedpyright 需要 Python 3.10+；Kylin 3.7 不执行。配置见 pyproject.toml。
-typecheck:
-	basedpyright
 
 lint: py-check
 	$(PYTHON) -m compileall -q src main.py tools

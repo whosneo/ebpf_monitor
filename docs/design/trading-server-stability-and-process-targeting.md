@@ -150,7 +150,6 @@ main.py
 | 通用全栈 APM | 项目身份 |
 | Phase 4 内新建 Prometheus HTTP exporter | 工作量独立；见 D16 |
 | ufunc 首期 USDT / stack / EVENT 模式 | 防 scope creep |
-| 强制删除 Python 2 兼容层 | 非本阶段 |
 | 自动逆向 strip 二进制 | 需用户符号/偏移 |
 | 改主 yaml 把 syscall/kfunc/open/bio 默认改 false | 仅 trading profile |
 | 改变 `kfunc` 为 uprobe | 用 `ufunc` |
@@ -410,12 +409,12 @@ ek.func_id = func_id;
 **进程退出/新起**：refresh 维护 pid_allow；pid=-1 模式无需 re-attach。  
 **二进制热更新**：不自动 re-attach；运维调用 `restart_monitor("ufunc")`（§4.4.1 全新建实例）。
 
-#### 4.3.5 能力检查与内核矩阵（Q9 已决）
+#### 4.3.5 能力检查（Q9 已决）
 
-- **多版本内核混部 / 矩阵未知**：不宣称「全局 3.10+ 均支持 uprobe」。项目其它监控器仍可标 3.10+；**ufunc 单独**以运行时能力为准。  
+- 目标环境固定为 Kylin V10 SP3（内核 4.19.90、Python 3.7.9、x86_64）。  
 - `UfuncMonitor._validate_requirements` / load：检查 BCC 是否具备 `attach_uprobe`；binary 路径（若配置）是否存在。  
 - **uprobe 不可用**：**软失败**——该监控器 load/attach 失败并记 `status.error`，**不**拖垮 `eBPFMonitor` 及其它监控器；`get_health` 可区分 `uprobe_unavailable`。  
-- 真机 smoke / 版本矩阵：**留给部署方**在目标内核上验证；不设仓库内固定多版本 CI 矩阵为合并门禁。
+- 真机 smoke：在 Kylin 4.19 目标机上验证；Kylin 单元测试不代表内核路径已验证。
 #### 4.3.6 开销
 
 默认关；`probe_limit`；仅 STATISTICAL；**禁止** USDT/stack/EVENT 在 ufunc PR 中引入。
@@ -755,7 +754,7 @@ Phase 1 先做；Phase 2 加 pid_allow。
 
 | 风险 | 严重度 | 缓解 |
 |------|--------|------|
-| root/CAP_BPF | 高 | capability_checker |
+| root/CAP_SYS_ADMIN | 高 | capability_checker |
 | 错误 binary uprobe | 中 | 绝对路径 + isfile |
 | 配置注入 | 低 | 不 shell 拼接 |
 | probe 拖垮交易 | **高** | 默认关、probe_limit、trading profile |
@@ -962,7 +961,7 @@ Phase 4：依赖日志/健康 JSON 的人工或外部 log 检查。
 | **D24** | **`_iter_stats_tables`：实例 `__dict__` → 类属性 → 默认单表；门控在 `_initialize` 建实例表** | monitor_* 为实例配置 |
 | **D25** | **ufunc_entry key = `struct {u64 pid_tgid; u32 func_id; u32 _pad}`，原样存 pid_tgid** | 禁止 `<<32` 错配 |
 | **D26** | **ufunc 符号/函数名与 binary 路径由运维（有源码或构建权限方）提供；框架只接受配置；示例仅用占位名** | 用户有源码但不外泄；禁止实现者臆造交易函数 |
-| **D27** | **ufunc 不宣称全局 3.10 uprobe；load 时能力检查，不可用则该监控器软失败** | 内核矩阵混杂/未知（Q9） |
+| **D27** | **ufunc 以 Kylin 4.19 的 BCC uprobe 能力为准；load 时检查，不可用则该监控器软失败** | 目标环境固定（Q9） |
 
 ---
 
@@ -980,7 +979,7 @@ Phase 4：依赖日志/健康 JSON 的人工或外部 log 检查。
 10. **单 PR 单主题**；按 PR Plan。  
 11. **测试**：pytest + mock bcc；真机 smoke 不替代单测。  
 12. 配置键英文；日志可中文。  
-13. **不要** 删 `py2_compat.py` 除非独立 PR。  
+13. **必须** 以 Kylin V10 SP3（Python 3.7.9 / 内核 4.19.90 / x86_64）为目标环境。  
 14. `should_collect`：空列表不过滤。  
 15. 不 shell 拼接配置；binary 校验存在。  
 16. **ufunc PR 禁止** 增加 USDT、stack walk、EVENT/perf_buffer 模式。  
@@ -995,7 +994,7 @@ Phase 4：依赖日志/健康 JSON 的人工或外部 log 检查。
 25. **禁止** 在 `validate_config(monitor_dict)` 内假装能读 `app.environment` 做空 targets 拒绝。  
 26. process_trade 派生列必须在 `_normalize_stat_row` 写平；**禁止**依赖未修复的 CSV 三元组 transform。  
 27. **禁止** 臆造交易业务函数名或真实 binary 路径；配置示例仅用 `/path/to/trade_app`、`handle_order`、`match` 等占位（D26）。  
-28. **禁止** 在文档/代码中宣称 ufunc 在全部 3.10+ 内核可用；必须 load 时探测并软失败（D27）。---
+28. **禁止** 在文档/代码中宣称 ufunc 在所有环境可用；必须按 Kylin 4.19 运行时能力探测并软失败（D27）。---
 
 ## 14. Open Questions
 
@@ -1009,7 +1008,7 @@ Phase 4：依赖日志/健康 JSON 的人工或外部 log 检查。
 | Q6 | CSV 7 天/4GB | **已决** | 默认采用，可配置 |
 | Q7 | systemd 示例 | **已决** | USER_GUIDE 示例即可 |
 | Q8 | zmb/zme 合并键 | **已决（D13）** | 保留键 |
-| **Q9** | 内核 uprobe 矩阵 | **已决（D27）** | 混部/未知；ufunc load 能力检查 + 软失败；不宣称全局 3.10 uprobe；smoke 矩阵归部署方 |
+| **Q9** | 内核 uprobe 能力 | **已决（D27）** | 目标 Kylin 4.19；ufunc load 能力检查 + 软失败；真机 smoke 在目标机执行 |
 | Q10 | analyzer/Grafana 深度 | **已决** | analyzer 基础接入即可 |
 
 **当前无阻塞实现的未决问题。**

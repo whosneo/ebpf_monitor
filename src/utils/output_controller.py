@@ -11,22 +11,16 @@ CSV文件管理和控制台输出委托给CsvWriter和ConsoleWriter。
 """
 
 # 标准库导入
-import sys
 import threading
 import time
 from collections import defaultdict, deque
 
 from enum import Enum
 from pathlib import Path
-from typing import Dict, Any, List
 
 # 本地模块导入
-from .config_manager import ConfigManager
-from .configs import OutputConfig
 from .csv_writer import CsvWriter
 from .console_writer import ConsoleWriter
-from .log_manager import LogManager
-from ..monitors.base import BaseMonitor
 
 class OutputMode(Enum):
     """输出模式"""

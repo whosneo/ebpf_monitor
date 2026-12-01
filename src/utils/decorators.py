@@ -8,11 +8,11 @@
 import functools
 import sys
 
-from typing import Callable, Any, Dict, Type, TYPE_CHECKING
+from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     # noinspection PyUnusedImports
-    from ..monitors.base import BaseMonitor
+    pass
 
 # 全局监控器注册表
 MONITOR_REGISTRY = {}

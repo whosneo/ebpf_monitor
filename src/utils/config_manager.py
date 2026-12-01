@@ -8,16 +8,14 @@
 
 # 标准库导入
 import sys
-import threading
 
-from typing import Dict
 from pathlib import Path
 
 # 第三方库导入
 import yaml
 
 # 本地模块导入
-from .configs import AppConfig, LogConfig, OutputConfig, ValidatedConfig
+from .configs import AppConfig, LogConfig, OutputConfig
 from .monitors_config import MonitorsConfig
 
 class ConfigManager:

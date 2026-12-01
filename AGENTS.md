@@ -5,7 +5,7 @@
 ## 项目事实
 
 - 本仓库是 **eBPF + BCC** 监控系统：Python 监控器 + `src/ebpf/*.c`，通过 kprobe/tracepoint 采集，`ufunc` 额外允许 BCC uprobe。
-- 运行时目标为 **Python 2.7 与 3.7+**；离线分析工具目标为 Python 3.7+。改动不得引入 Python 3 专属语法到 `src/` 与 `main.py`。
+- 目标环境固定为 **Kylin V10 SP3 / Python 3.7.9 / 内核 4.19.90 / x86_64**；离线分析工具同样在 Python 3.7.9 运行。不增加跨发行版或旧版本分支。
 - 当前 **13 个 active 监控器**与 **7 个 experimental 监控器**。注册名、C 文件、map、配置、测试与 analyzer 支持的唯一事实表是 `docs/contracts/monitors.md`；README/ROADMAP/ARCHITECTURE 只引用，不维护第二份清单。
 - 硬约束：不迁移 CO-RE / libbpf；BCC attach 路径不变。见 `docs/adr/0001-documentation-strategy-and-core-constraints.md`。
 
@@ -69,7 +69,7 @@ ssh kylin 'cd ~/ebpf && python3 tools/factcheck/check.py && python3 tools/source
 | 离线分析 | `analysis/AGENTS.md` |
 | 测试 | `tests/AGENTS.md` |
 | 错误分类与健康契约 | `docs/contracts/errors.md` |
-| 兼容性与依赖事实 | `docs/FACTS.md` |
+| 环境与依赖事实 | `docs/FACTS.md` |
 | 运行、配置、分析入口 | `docs/USER_GUIDE.md` |
 | 领域用词 | `CONTEXT.md` |
 

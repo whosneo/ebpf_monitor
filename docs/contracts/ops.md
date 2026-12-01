@@ -14,7 +14,7 @@ python3 tools/ops/cli.py smoke --monitor NAME [--seconds 5] [--json]
 | 0 | 通过 | 所有检查 ok，或仅有 warn |
 | 1 | 代码/配置失败 | 配置非法、监控器未注册、加载/采集失败 |
 | 2 | 用法错误 | 未知子命令、缺少必填参数 |
-| 3 | 环境/硬件不可用 | 非 root 且无 CAP_BPF/CAP_SYS_ADMIN、缺 BCC、缺内核头文件、缺 tracefs、硬件/符号未提供 |
+| 3 | 环境/硬件不可用 | 非 root 且无 CAP_SYS_ADMIN、缺 BCC、缺内核头文件、缺 tracefs、硬件/符号未提供 |
 
 `3` 不是通过，也不是代码失败；调用方必须区分并记录。Kylin 没有 BCC 时，`doctor` 与 `smoke` 预期返回 `3`；不得把它当成内核路径已验证。
 

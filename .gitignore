@@ -137,6 +137,7 @@ ipython_config.py
 tools/
 !tools/
 !tools/**
+tools/**/__pycache__/
 
 # 日志文件
 logs/*.log

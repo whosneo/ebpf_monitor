@@ -1,6 +1,6 @@
-# 兼容性与依赖事实（唯一入口）
+# 环境与依赖事实（唯一入口）
 
-本表是运行时、分析工具与验证环境的兼容性事实和精确版本唯一入口。README、AGENTS 与用户文档只引用本表，不重复精确版本。
+本表是运行时、分析工具与验证环境的版本事实和精确版本唯一入口。README、AGENTS 与用户文档只引用本表，不重复精确版本。
 
 ## 当前事实
 
@@ -9,7 +9,7 @@
 | runtime-python | **3.7.9**（Kylin 验证环境） | `AGENTS.md`、README badge | Kylin 3.7.9 unit |
 | analysis-python | **3.7.9**（Kylin 验证环境） | `analysis/requirements.txt` | Kylin 3.7.9 |
 | bcc | **>=0.18**；Kylin 未安装，由交易机提供 | `requirements.txt` | 交易机真机 |
-| kernel | **3.10+**；Kylin 4.19.90 只验证 unit；6.x 兼容修复见 git 历史 | README badge | 交易机真机 |
+| kernel | **4.19.90**（Kylin V10 SP3）；Kylin 只验证 unit，内核路径由交易机真机验证 | README badge | 交易机真机 |
 | PyYAML | **>=6**；Kylin 实际 6.0.1 | `requirements.txt` | Kylin 3.7.9 |
 | psutil | 运行时 **>=5.4,<6**；Kylin 5.4.3 | `requirements.txt` | Kylin 3.7.9 |
 | pytest | **7.x** | `requirements-dev.txt` | Kylin 7.4.4 |
@@ -19,15 +19,14 @@
 | seaborn | **>=0.11,<0.13**；Kylin 0.12.2 | `analysis/requirements.txt` | Kylin 3.7.9 |
 | ruff | **0.17.6**；py37 语法/未定义名检查 | `requirements-lint.txt` | Kylin `make py-check` |
 | vermin | **1.9.2**；`-t=3.7-` 守 Python 3.7 语法下限 | `requirements-lint.txt` | Kylin `make py-check` |
-| basedpyright | **>=1.40**；需 Python 3.10+，Kylin 3.7 不可用 | `requirements-lint.txt`、`pyproject.toml` | 尚未进入门禁 |
 | prometheus | `prom/prometheus:v2.51.0` | `docker-compose.yml` | 未在 Kylin 验证 |
 | grafana | `grafana/grafana:10.4.0` | `docker-compose.yml` | 未在 Kylin 验证 |
 
 ## 依赖锁定
 
-- `requirements.txt`：运行时依赖范围，优先保证 Python 2.7 与 3.7+ 都可安装；`bcc` 由系统包提供，不从 PyPI 锁定。
-- `requirements-dev.txt`：测试依赖，按 Python 版本用 marker 选择 pytest。
-- `requirements-kylin-py37.lock`：在 Kylin Python 3.7.9 上实际验证过的运行时/测试精确版本。它是验证环境锁，**不是 Python 2.7 安装集**。
+- `requirements.txt`：Kylin Python 3.7.9 的运行时依赖范围；`bcc` 由系统包提供，不从 PyPI 锁定。
+- `requirements-dev.txt`：Kylin Python 3.7.9 的测试依赖。
+- `requirements-kylin-py37.lock`：在 Kylin Python 3.7.9 上实际验证过的运行时/测试精确版本。
 - `analysis/requirements.txt`：分析工具依赖范围；`analysis/requirements-kylin-py37.lock` 是 Kylin 验证过的精确版本。
 
 任何新增依赖必须先登记到本表，再改声明文件。`make py-check` 使用 `vermin -t=3.7-` 检查 Python 3.7 语法下限。

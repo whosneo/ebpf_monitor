@@ -6,9 +6,7 @@
 避免循环导入风险。
 """
 
-from typing import Dict, Any, Type
 
-from ..monitors.base import BaseMonitor
 from .configs import ValidatedConfig
 
 class MonitorsConfig(ValidatedConfig):

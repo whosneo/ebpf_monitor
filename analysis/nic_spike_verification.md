@@ -12,7 +12,7 @@
     - kprobe__dev_hard_start_xmit / dev_queue_xmit （TX）
     - kprobe__netif_rx + kprobe__napi_poll （RX）
   - 维度：(comm, direction) -> count, bytes, latency (配对 ns), queue_events（软件侧占位）
-  - 兼容 3.10+（lookup/update 模式）
+  - Kylin 4.19（lookup/update 模式）
   - 占位注释：SWIFT-2200N driver specific 符号待真实硬件填充
 
 - 配套辅助工具（已就绪）：

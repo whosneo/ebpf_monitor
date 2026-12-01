@@ -2,7 +2,7 @@
 """Unit tests for BaseMonitor core logic (config, formatting, should_collect etc)."""
 
 import pytest
-from unittest.mock import patch, MagicMock
+from unittest.mock import MagicMock
 
 from src.monitors.base import BaseMonitor, MonitorMode
 from src.utils.decorators import register_monitor

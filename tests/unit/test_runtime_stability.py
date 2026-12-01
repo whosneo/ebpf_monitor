@@ -3,10 +3,8 @@
 
 import os
 import time
-from pathlib import Path
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock
 
-import pytest
 
 from src.utils.csv_writer import select_files_for_retention, CsvWriter
 from src.ebpf_monitor import eBPFMonitor, MonitorStatus

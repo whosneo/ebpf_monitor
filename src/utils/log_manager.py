@@ -10,12 +10,9 @@ import logging.config
 import sys
 import threading
 
-from typing import Any, Dict
 
 from pathlib import Path
 
-from .config_manager import ConfigManager
-from .configs import LogConfig
 
 LEVEL_MAP = {
     "DEBUG": logging.DEBUG,

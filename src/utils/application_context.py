@@ -6,9 +6,8 @@
 提供依赖注入和组件生命周期管理功能。
 """
 
-import logging
 
-from typing import Dict, Any, Optional, List, TYPE_CHECKING
+from typing import TYPE_CHECKING
 
 from .config_manager import ConfigManager
 from .daemon_manager import DaemonManager
@@ -16,10 +15,7 @@ from .log_manager import LogManager
 from .output_controller import OutputController
 
 if TYPE_CHECKING:
-    from .capability_checker import CapabilityChecker
-    from .monitor_registry import MonitorRegistry
-    from .monitor_factory import MonitorFactory
-    from ..ebpf_monitor import eBPFMonitor
+    pass
 
 class ApplicationContext:
     """
@@ -89,10 +85,10 @@ class ApplicationContext:
 
     def get_capability_checker(self):
         """
-        创建内核兼容性检查器实例（缓存机制，避免重复创建）
-        
+        创建运行环境检查器实例（缓存机制，避免重复创建）
+
         Returns:
-            CapabilityChecker: 内核兼容性检查器实例
+            CapabilityChecker: 运行环境检查器实例
         """
         if 'capability_checker' not in self.components:
             from .capability_checker import CapabilityChecker

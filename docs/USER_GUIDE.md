@@ -2,7 +2,7 @@
 
 ## 当前能力概述
 
-本工具是 eBPF 监控系统，基于 eBPF + BCC，支持 13 个 active 监控器与 7 个 experimental 监控器（唯一事实表见 `docs/contracts/monitors.md`；含 nic 低延时网卡针对 SWIFT-2200N）。以聚合统计模式为主（数据量大幅减少），支持控制台、CSV、Prometheus 输出。兼容 Python 2.7+/3.7+ 与内核 3.10+。
+本工具是 eBPF 监控系统，基于 eBPF + BCC，支持 13 个 active 监控器与 7 个 experimental 监控器（唯一事实表见 `docs/contracts/monitors.md`；含 nic 低延时网卡针对 SWIFT-2200N）。以聚合统计模式为主（数据量大幅减少），支持控制台、CSV、Prometheus 输出。目标环境为 Kylin V10 SP3：Python 3.7.9、内核 4.19.90、x86_64。
 
 **已支持监控器**（当前真实状态）：
 - active：exec、open、bio、syscall、kfunc（内核 kprobe）、interrupt、page_fault、context_switch、udp（方向/延迟/端口过滤）、shm（竞争率）、特定进程（process_trade，专用）、nic（低延时网卡）、ufunc（用户态 uprobe，默认 disabled）。
@@ -80,7 +80,7 @@ monitors:
 
 ## 注意事项与限制
 
-- 必须 root 或具备 CAP_BPF 能力。
+- 必须 root 或具备 CAP_SYS_ADMIN 能力。
 - 单元测试用 mock BCC，不需要 root；真机加载/采集由 `tools/ops` 的 doctor/smoke 与 `verification/cases/` 承担。
 - 任何新能力必须遵守硬约束（BCC 路线、无愿景文档）。
 - 下一阶段工作唯一来源：docs/ROADMAP.md。
@@ -111,7 +111,7 @@ sudo python main.py -c config/monitor_config.trading_server.yaml
 
 - 默认 `enabled: false`。
 - 配置 `targets[].binary` + `symbols[].name`（运维从有源码的构建提供；实现不臆造交易符号）。
-- 使用 BCC uprobe；不宣称所有 3.10 内核可用；失败时该监控器 soft-fail，不影响其它监控器。
+- 使用 BCC uprobe；以 Kylin 4.19 运行时能力为准；失败时该监控器 soft-fail，不影响其它监控器。
 
 ## Health / restart
 

@@ -8,15 +8,12 @@ BCC attach_uprobe / attach_uretprobe，统计聚合模式。
 
 import os
 
-from pathlib import Path
 
-from typing import Dict, List, Any, Optional
 
 from .base import BaseMonitor
 from ..utils.monitor_data_utils import MonitorDataUtils
 from ..utils.decorators import register_monitor
 from ..utils.process_target_manager import ProcessTargetManager, decode_comm
-from ..utils.config_validator import ConfigValidator
 from ..utils.error_taxonomy import BCC_IMPORT_FAILED
 
 @register_monitor("ufunc")

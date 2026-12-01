@@ -12,7 +12,6 @@
 模式：STATISTICAL（统计聚合）
 """
 
-from typing import Dict, List, Any
 
 from .base import BaseMonitor
 from ..utils.monitor_data_utils import MonitorDataUtils

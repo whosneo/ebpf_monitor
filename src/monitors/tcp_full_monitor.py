@@ -9,7 +9,7 @@
 
 import time
 
-from .base import BaseMonitor, MonitorMode
+from .base import BaseMonitor
 from src.utils.decorators import register_monitor
 from ..utils.monitor_data_utils import MonitorDataUtils
 

@@ -15,10 +15,9 @@ import re
 import time
 from threading import Thread, Event
 
-from abc import ABC, abstractmethod
+from abc import ABC
 from enum import Enum
 from pathlib import Path
-from typing import Dict, List, Any, Optional
 
 # 第三方库导入
 from bcc import BPF
@@ -35,7 +34,6 @@ from ..utils.error_taxonomy import (
     STATE_STARTING,
     STATE_STOPPED,
 )
-from ..utils.monitor_context import MonitorContext
 
 class MonitorMode(Enum):
     """监控器模式枚举
@@ -276,7 +274,7 @@ class BaseMonitor(ABC):
                 )
             elif "Operation not permitted" in err or "Permission denied" in err:
                 self.logger.error(
-                    "[BaseMonitor] 可能原因: 需要 root 或 CAP_BPF/CAP_SYS_ADMIN 权限。"
+                    "[BaseMonitor] 可能原因: 需要 root 或 CAP_SYS_ADMIN 权限。"
                 )
             return False
 

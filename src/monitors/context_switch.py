@@ -16,11 +16,9 @@
 # 标准库导入
 import ctypes as ct
 
-from typing import Dict, List, Any
 
 # 本地模块导入
 from .base import BaseMonitor
-from ..utils.monitor_data_utils import MonitorDataUtils
 from ..utils.decorators import register_monitor
 
 # ==================== 上下文切换结构体定义 ====================

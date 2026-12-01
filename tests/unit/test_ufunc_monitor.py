@@ -1,9 +1,7 @@
 #!/usr/bin/env python
 """Unit tests for ufunc monitor (placeholders only, no real trade symbols)."""
 
-import os
 from pathlib import Path
-from unittest.mock import MagicMock, patch
 
 import pytest
 

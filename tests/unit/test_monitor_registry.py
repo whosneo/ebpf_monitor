@@ -1,7 +1,6 @@
 #!/usr/bin/env python
 """Tests for monitor registry and discovery."""
 
-import pytest
 
 from src.utils.decorators import register_monitor, MONITOR_REGISTRY
 from src.monitors.base import BaseMonitor

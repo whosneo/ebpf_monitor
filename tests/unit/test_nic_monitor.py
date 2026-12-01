@@ -1,7 +1,6 @@
 #!/usr/bin/env python
 """Unit tests for NicMonitor (SWIFT-2200N target)."""
 
-import pytest
 from unittest.mock import MagicMock
 
 from src.monitors.nic import NicMonitor, direction_to_str

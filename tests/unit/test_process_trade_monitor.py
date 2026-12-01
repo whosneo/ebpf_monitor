@@ -1,14 +1,13 @@
 #!/usr/bin/env python
 """Unit tests for process_trade map names, normalize, and gates."""
 
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock
 
 import pytest
 
 from src.monitors.process_trade import (
     ProcessTradeMonitor,
     ipc_type_to_category,
-    category_to_str,
 )
 
 @pytest.fixture

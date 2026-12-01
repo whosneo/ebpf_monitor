@@ -3,7 +3,6 @@
 
 import os
 import platform
-import re
 import sys
 from pathlib import Path
 
@@ -14,7 +13,7 @@ from .common import (
     STATUS_WARN,
     Report,
     command_exists,
-    has_bpf_privilege,
+    has_required_privilege,
     kernel_release,
     kernel_version,
     run_capture,
@@ -177,21 +176,18 @@ def run(root=None, config_path=None):
 
     release = kernel_release()
     version = kernel_version()
-    if version < (3, 10, 0):
+    if version < (4, 19, 0):
         report.add("kernel", STATUS_FAIL, "kernel_unsupported",
-                   "{} 低于 3.10".format(release))
-    elif version < (4, 17, 0):
-        report.add("kernel", STATUS_WARN, "kernel_old",
-                   "{}；4.17 以下需走兼容分支".format(release))
+                   "{} 低于 Kylin 目标 4.19".format(release))
     else:
         report.add("kernel", STATUS_OK, "kernel_ok", release)
 
-    if has_bpf_privilege():
+    if has_required_privilege():
         report.add("privilege", STATUS_OK, "permission_ok",
-                   "root 或 CAP_BPF/CAP_SYS_ADMIN")
+                   "root 或 CAP_SYS_ADMIN")
     else:
         report.add("privilege", STATUS_UNAVAILABLE, "permission_denied",
-                   "需要 root 或 CAP_BPF/CAP_SYS_ADMIN")
+                   "需要 root 或 CAP_SYS_ADMIN")
 
     headers = Path("/lib/modules/{}/build".format(release))
     if not _is_dir(headers / "include"):

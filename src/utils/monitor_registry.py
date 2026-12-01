@@ -8,13 +8,12 @@
 
 import importlib
 
-from typing import Any, Dict, Type, List, TYPE_CHECKING
+from typing import TYPE_CHECKING
 
-from ..monitors.base import BaseMonitor
 
 if TYPE_CHECKING:
     # noinspection PyUnusedImports
-    from .application_context import ApplicationContext
+    pass
 
 class MonitorRegistry:
     """

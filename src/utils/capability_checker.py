@@ -1,9 +1,9 @@
 #!/usr/bin/env python
 """
-内核兼容性检查器
+运行环境检查器
 
-提供统一的内核版本检查、eBPF支持检测和系统兼容性验证功能。
-集中管理所有兼容性相关的检查逻辑，避免代码重复。
+提供统一的内核版本、eBPF 支持与运行环境检查。
+集中管理环境检查逻辑，避免代码重复。
 """
 
 import ctypes
@@ -13,26 +13,26 @@ import platform
 import subprocess
 import sys
 
-from typing import Any, Dict, List, Tuple, TYPE_CHECKING
+from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     # noinspection PyUnusedImports
-    from .application_context import ApplicationContext
+    pass
 
 # x86_64 eBPF 系统调用号
 SYS_bpf = 321
 
 class CapabilityChecker:
     """
-    内核兼容性检查器
-    
-    提供统一的内核版本检查、eBPF支持检测和系统兼容性验证功能。
+    运行环境检查器
+
+    提供统一的内核版本、eBPF 支持与运行环境检查。
     不再使用单例模式，通过依赖注入获取所需组件。
     """
 
     def __init__(self, context):
         """
-        初始化内核兼容性检查器
+        初始化运行环境检查器
         
         Args:
             context: 应用上下文，提供所需的依赖组件
@@ -206,20 +206,23 @@ class CapabilityChecker:
 
     @staticmethod
     def check_root_privileges():
-        """
-        检查root权限
-
-        Returns:
-            bool: 是否有root权限
-        """
-        return os.geteuid() == 0
+        """检查是否具备 root 或 CAP_SYS_ADMIN。"""
+        if os.geteuid() == 0:
+            return True
+        try:
+            with open("/proc/self/status", "r") as handle:
+                for line in handle:
+                    if line.startswith("CapEff:"):
+                        caps = int(line.split()[1], 16)
+                        return bool(caps & (1 << 21))
+        except (OSError, ValueError, IndexError):
+            return False
+        return False
 
     @staticmethod
-    def check_os_compatibility():
+    def check_linux_platform():
         """
-        检查操作系统兼容性
-
-        eBPF 仅支持 Linux 内核，需要验证当前系统是否为 Linux。
+        检查当前系统是否为 Linux。
 
         Returns:
             bool: 是否为 Linux 系统
@@ -307,10 +310,10 @@ class CapabilityChecker:
         Returns:
             bool: 环境是否有效
         """
-        self.logger.info("开始环境兼容性验证")
+        self.logger.info("开始运行环境检查")
 
-        # 检查操作系统兼容性（最先检查）
-        if not self.check_os_compatibility():
+        # 检查操作系统（最先检查）
+        if not self.check_linux_platform():
             self.logger.error(
                 "eBPF 监控工具仅支持 Linux 系统，当前系统: {}".format(sys.platform)
             )
@@ -335,7 +338,7 @@ class CapabilityChecker:
             )
             return False
 
-        self.logger.info("环境兼容性验证通过")
+        self.logger.info("运行环境检查通过")
         return True
 
     def get_system_info(self):

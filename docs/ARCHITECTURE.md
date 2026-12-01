@@ -22,7 +22,7 @@ exec（事件）、open、bio、syscall、**kfunc**（内核 kprobe）、interru
 - 测试框架：pytest + MagicMock bcc + DI fixtures（支持 macOS/CI）。
 
 **硬约束**：
-- 仅使用 BCC + kprobe/tracepoint（ufunc 额外允许 BCC uprobe attach），兼容 3.10+ 内核路线（uprobe 不宣称全局 3.10 可用）。
+- 目标环境为 Kylin V10 SP3（Python 3.7.9、内核 4.19.90、x86_64）；仅使用 BCC + kprobe/tracepoint（ufunc 额外允许 BCC uprobe attach）。
 - 不迁移 CO-RE / libbpf。
 - 文档只记录当前事实或有明确验收标准的短期目标（见 ROADMAP.md）。
 

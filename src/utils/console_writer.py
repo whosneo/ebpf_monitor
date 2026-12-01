@@ -9,10 +9,10 @@
 import sys
 import threading
 
-from typing import Dict, Any, List, TYPE_CHECKING
+from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from ..monitors.base import BaseMonitor
+    pass
 
 class ConsoleWriter:
     """控制台写入器 - 管理控制台输出的格式化和线程安全"""

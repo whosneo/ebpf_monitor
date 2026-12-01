@@ -1,6 +1,6 @@
 # eBPF 监控系统 - 当前状态与下一阶段工作
 
-**最后更新**：2026-12-01（监控器契约与 factcheck；13 active + 7 experimental）
+**最后更新**：2026-12-01（目标环境收敛到 Kylin 4.19 / Python 3.7；监控器契约与 factcheck）
 
 本文档是项目下一阶段工作的**唯一真相来源**。只记录当前真实事实和有明确验收标准的短期目标，不包含任何未来愿景或长期规划。
 
@@ -27,9 +27,9 @@
 **输出**：控制台 / CSV / 声明式 PROMETHEUS_CONFIG 提取辅助（无 HTTP 服务）。
 
 **硬约束**：
-- 必须使用 root 或 CAP_BPF。
-- 兼容 Linux 内核 3.10+（系统级 kprobe/tracepoint 路线）。
-- **不迁移 CO-RE / libbpf**；ufunc 的 uprobe 为 BCC attach，不宣称全局 3.10 uprobe 可用。
+- 必须使用 root 或 CAP_SYS_ADMIN。
+- 目标环境固定为 Kylin V10 SP3：Python 3.7.9、内核 4.19.90、x86_64、BCC（系统级 kprobe/tracepoint 路线）。
+- **不迁移 CO-RE / libbpf**；ufunc 的 uprobe 为 BCC attach，以 Kylin 4.19 运行时能力为准，不可用时软失败。
 
 ## 硬约束
 

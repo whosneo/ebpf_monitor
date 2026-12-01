@@ -19,7 +19,6 @@ import logging
 import os
 import sys
 import time
-from typing import List
 
 # 本地模块导入
 from src.utils.application_context import ApplicationContext
@@ -244,7 +243,7 @@ if __name__ == "__main__":
         context.log_manager.set_level(logging.DEBUG)
         logger.debug("日志级别已设置为DEBUG")
 
-    # 2.检查内核兼容性
+    # 2.检查运行环境
     checker = context.get_capability_checker()
     logger.info("系统信息: {}".format(checker.get_system_info()))
     if not checker.validate_environment():

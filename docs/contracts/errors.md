@@ -8,8 +8,8 @@
 |---|---|---|
 | `config_invalid` / `config_missing` | 配置非法或缺失 | 失败关闭，退出 1 |
 | `usage` | 命令用法错误 | 退出 2 |
-| `permission_denied` | 非 root 且无 CAP_BPF/CAP_SYS_ADMIN | 环境不可用，退出 3 |
-| `kernel_unsupported` | 内核低于 3.10 | 环境不可用，退出 3 |
+| `permission_denied` | 非 root 且无 CAP_SYS_ADMIN | 环境不可用，退出 3 |
+| `kernel_unsupported` | 内核低于 Kylin 目标 4.19 | 环境不可用，退出 3 |
 | `headers_missing` | 缺内核头文件 | 环境不可用，退出 3 |
 | `bcc_import_failed` | 无法 import bcc | 环境不可用，退出 3 |
 | `tracefs_missing` / `kallsyms_unreadable` | tracefs/kallsyms 不可用 | 环境不可用，退出 3 |

@@ -5,7 +5,6 @@ import os
 import platform
 import re
 import subprocess
-import sys
 from pathlib import Path
 
 EXIT_OK = 0
@@ -90,12 +89,10 @@ def effective_caps():
     return int(match.group(1), 16) if match else 0
 
 
-def has_bpf_privilege():
+def has_required_privilege():
     if is_root():
         return True
-    caps = effective_caps()
-    # CAP_SYS_ADMIN(21) 适用于 4.19 等没有 CAP_BPF 的内核；CAP_BPF(39) 适用于 5.8+。
-    return bool(caps & (1 << 21)) or bool(caps & (1 << 39))
+    return bool(effective_caps() & (1 << 21))
 
 
 def command_exists(name):

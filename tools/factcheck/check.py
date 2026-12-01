@@ -39,12 +39,11 @@ FACT_ROWS = (
     "seaborn",
     "ruff",
     "vermin",
-    "basedpyright",
 )
 REQUIRED_PACKAGES = {
     "requirements.txt": ("PyYAML", "psutil", "bcc"),
     "requirements-dev.txt": ("PyYAML", "psutil", "pytest"),
-    "requirements-lint.txt": ("ruff", "vermin", "basedpyright"),
+    "requirements-lint.txt": ("ruff", "vermin"),
     "analysis/requirements.txt": ("pandas", "numpy", "matplotlib", "seaborn"),
 }
 HEADER = (

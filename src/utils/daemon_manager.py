@@ -11,11 +11,9 @@ import signal
 import sys
 import threading
 
-from typing import Optional
 
 from pathlib import Path
 
-from .log_manager import LogManager
 
 class DaemonManager:
     """

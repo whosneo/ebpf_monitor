@@ -9,7 +9,6 @@
 import os
 import time
 
-from typing import Any, Dict, List, Optional, Set
 
 # 内核 TASK_COMM_LEN 为 16，comm 最多 15 有效字符 + NUL
 COMM_MAX_LEN = 15

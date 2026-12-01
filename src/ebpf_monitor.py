@@ -9,10 +9,9 @@ eBPF性能监控工具
 import threading
 import time
 
-from typing import List, Dict, Optional, Any, Type, TYPE_CHECKING
+from typing import TYPE_CHECKING
 
 # 本地模块导入
-from .monitors.base import BaseMonitor
 from .utils.error_taxonomy import (
     CLEANUP_FAILED,
     CONFIG_MISSING,
@@ -28,7 +27,7 @@ from .utils.error_taxonomy import (
 
 if TYPE_CHECKING:
     # noinspection PyUnusedImports
-    from .utils.application_context import ApplicationContext
+    pass
 
 class MonitorStatus:
     """监控器状态"""

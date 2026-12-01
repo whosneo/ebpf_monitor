@@ -15,7 +15,6 @@ USAGE = "usage"
 ENV_UNAVAILABLE = "env_unavailable"
 PERMISSION_DENIED = "permission_denied"
 KERNEL_UNSUPPORTED = "kernel_unsupported"
-KERNEL_OLD = "kernel_old"
 ARCH_UNSUPPORTED = "arch_unsupported"
 HEADERS_MISSING = "headers_missing"
 BCC_IMPORT_FAILED = "bcc_import_failed"
@@ -58,7 +57,6 @@ CATEGORIES = (
     ENV_UNAVAILABLE,
     PERMISSION_DENIED,
     KERNEL_UNSUPPORTED,
-    KERNEL_OLD,
     ARCH_UNSUPPORTED,
     HEADERS_MISSING,
     BCC_IMPORT_FAILED,

@@ -25,7 +25,7 @@
  * 统计维度：
  *   (comm, direction) -> count, total_bytes, latency stats, queue_events
  *
- * 使用的探针（通用，优先兼容）：
+ * 使用的探针（Kylin 4.19）：
  *   - dev_hard_start_xmit / dev_queue_xmit （TX）
  *   - netif_rx / netif_receive_skb （RX 简化）
  *

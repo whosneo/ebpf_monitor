@@ -3,14 +3,12 @@
 监控器工厂 - 负责创建和配置监控器实例
 """
 
-from pathlib import Path
-from typing import TYPE_CHECKING, Type, Dict, Any
+from typing import TYPE_CHECKING
 
 from .monitor_context import MonitorContext
 
 if TYPE_CHECKING:
-    from .application_context import ApplicationContext
-    from ..monitors.base import BaseMonitor
+    pass
 
 class MonitorFactory:
     """

@@ -19,7 +19,7 @@
 5. **`restart_monitor` 永远 Factory 新建**；watchdog 双条件 + 退避；Phase 4 不实现 Prometheus HTTP exporter。
 6. **process_trade** map 名为 `process_trade_stats` / `process_trade_ipc_stats`；CSV 行经 `_normalize_stat_row` 写平。
 7. **符号列表由运维提供**（D26）；实现与测试仅用占位路径/符号。
-8. **ufunc 不宣称全局 3.10 uprobe**；不可用时软失败。
+8. **ufunc 以 Kylin 4.19 的 BCC uprobe 能力为准**；不可用时软失败。
 
 ## 结果
 

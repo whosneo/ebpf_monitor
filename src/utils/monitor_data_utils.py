@@ -12,7 +12,6 @@
     size_str = MonitorDataUtils.format_bytes(bytes_val)
 """
 
-from typing import Dict, Any, List, Optional
 
 class MonitorDataUtils:
     """
