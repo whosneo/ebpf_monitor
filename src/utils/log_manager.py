@@ -185,8 +185,10 @@ class LogManager:
                     if hasattr(handler, 'baseFilename'):
                         return Path(handler.baseFilename)
 
-        except Exception:
-            pass
+        except Exception as error:
+            logging.getLogger(__name__).debug(
+                "从 logging 系统获取日志路径失败: %s", error
+            )
 
         # 如果无法从logging系统获取，回退到配置文件方式
         try:

@@ -133,15 +133,19 @@ class CsvWriter(object):
             if csv_file is not None:
                 try:
                     csv_file.close()
-                except Exception:
-                    pass
+                except Exception as close_error:
+                    self.logger.debug(
+                        "关闭CSV文件失败 {} (I/O错误): {}".format(monitor_type, close_error)
+                    )
         except Exception as e:
             self.logger.error("创建CSV文件失败 {} (未知错误): {}".format(monitor_type, e))
             if csv_file is not None:
                 try:
                     csv_file.close()
-                except Exception:
-                    pass
+                except Exception as close_error:
+                    self.logger.debug(
+                        "关闭CSV文件失败 {} (未知错误): {}".format(monitor_type, close_error)
+                    )
 
     def close_file(self, monitor_type):
         # type: (str) -> None

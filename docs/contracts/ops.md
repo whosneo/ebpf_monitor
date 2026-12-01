@@ -23,9 +23,9 @@ python3 tools/ops/cli.py smoke --monitor NAME [--seconds 5] [--json]
 `doctor` 与 `smoke` 输出的 `category` 是脚本可判定的稳定字符串：
 
 - 权限/内核：`permission_denied`、`kernel_unsupported`、`kernel_old`、`arch_unsupported`
-- 编译/加载：`headers_missing`、`bcc_missing`、`tracefs_missing`、`kallsyms_unreadable`
-- 配置/目标：`config_invalid`、`target_not_running`、`target_not_configured`、`symbol_placeholder`、`symbol_missing`
-- 监控器：`monitor_unknown`、`monitor_not_active`、`monitor_load_failed`、`monitor_start_failed`、`monitor_not_running`、`no_success`、`collect_errors`
+- 编译/加载：`headers_missing`、`bcc_import_failed`、`tracefs_missing`、`kallsyms_unreadable`
+- 配置/目标：`config_invalid`、`target_not_running`、`target_not_configured`、`symbol_placeholder`、`uprobe_symbol_missing`
+- 监控器：`monitor_unknown`、`monitor_not_active`、`monitor_load_failed`、`monitor_start_failed`、`monitor_not_running`、`no_success`、`collect_failed`
 - 输出：`output_missing`、`output_unwritable`
 
 新增类别必须同时更新本表、`tools/ops` 与相关测试；不要把自由文本塞进 `category`。

@@ -139,7 +139,7 @@ def _check_ufunc(data, root, report):
             continue
         path = Path(binary)
         if not path.is_file():
-            report.add("ufunc_binary", STATUS_FAIL, "symbol_missing",
+            report.add("ufunc_binary", STATUS_FAIL, "uprobe_symbol_missing",
                        "ufunc binary 不存在: {}".format(binary))
             continue
         symbols = target.get("symbols")
@@ -151,7 +151,7 @@ def _check_ufunc(data, root, report):
                 if rc == 0:
                     missing = [name for name in names if name not in out]
                     if missing:
-                        report.add("ufunc_symbols", STATUS_FAIL, "symbol_missing",
+                        report.add("ufunc_symbols", STATUS_FAIL, "uprobe_symbol_missing",
                                    "binary 缺少符号: {}".format(", ".join(missing)))
                         continue
         report.add("ufunc_binary", STATUS_OK, "symbol_ok",
@@ -202,7 +202,7 @@ def run(root=None, config_path=None):
 
     rc, _out, err = run_capture([sys.executable, "-c", "import bcc"])
     if rc != 0:
-        report.add("bcc", STATUS_UNAVAILABLE, "bcc_missing",
+        report.add("bcc", STATUS_UNAVAILABLE, "bcc_import_failed",
                    (err.strip().splitlines() or ["import bcc 失败"])[-1])
     else:
         report.add("bcc", STATUS_OK, "bcc_ok", "import bcc 成功")

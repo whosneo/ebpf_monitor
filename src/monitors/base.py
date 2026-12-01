@@ -31,9 +31,9 @@ try:
 except ImportError:
     from ..utils.py2_compat import Path
 try:
-    from typing import Dict, List, Any
+    from typing import Dict, List, Any, Optional
 except ImportError:
-    from ..utils.py2_compat import Dict, List, Any
+    from ..utils.py2_compat import Dict, List, Any, Optional
 
 # 第三方库导入
 try:
@@ -46,6 +46,14 @@ except ImportError:
 from ..utils.config_validator import ConfigValidator
 from ..utils.data_processor import DataProcessor
 from ..utils.decorators import MONITOR_REGISTRY, require_bpf_loaded
+from ..utils.error_taxonomy import (
+    STATE_DEGRADED,
+    STATE_DISABLED,
+    STATE_FAILED,
+    STATE_HEALTHY,
+    STATE_STARTING,
+    STATE_STOPPED,
+)
 from ..utils.monitor_context import MonitorContext
 
 
@@ -181,6 +189,7 @@ class BaseMonitor(ABC):
         self.last_success_ts = 0.0  # type: float
         self.collect_error_count = 0  # type: int
         self.map_lookup_fail_count = 0  # type: int
+        self.reason_category = None  # type: Optional[str]
         self._cleaned_up = False  # type: bool
 
         # 验证内核要求和依赖
@@ -530,15 +539,55 @@ class BaseMonitor(ABC):
 
     def get_health(self):
         # type: () -> Dict[str, Any]
-        """自健康快照（无 Prometheus exporter）"""
+        """自健康快照（无 Prometheus exporter）。
+
+        ``last_success_age_s`` 在从未成功时为 None，不能写成 0；调用方必须
+        区分 unknown 与 zero。状态优先级：disabled > failed > degraded >
+        healthy > starting/stopped。
+        """
+        output_drops = 0
+        try:
+            drops = getattr(self.output_controller, "output_drop_count", None)
+            if drops is not None:
+                value = drops.get(self.type, 0)
+                if isinstance(value, int) and not isinstance(value, bool):
+                    output_drops = value
+        except Exception:
+            output_drops = 0
+
+        enabled = bool(getattr(self, "enabled", False))
+        running = bool(self.running)
+        errors = int(self.collect_error_count)
+        map_errors = int(self.map_lookup_fail_count)
+        reason = getattr(self, "reason_category", None)
+
+        if not enabled:
+            state = STATE_DISABLED
+        elif getattr(self, "_cleaned_up", False):
+            state = STATE_STOPPED
+        elif reason:
+            state = STATE_FAILED
+        elif errors or map_errors or output_drops:
+            state = STATE_DEGRADED
+        elif running:
+            state = STATE_HEALTHY
+        else:
+            state = STATE_STARTING
+
+        last_success = float(self.last_success_ts or 0.0)
+        age = None if last_success <= 0 else max(0.0, time.time() - last_success)
         return {
             "type": self.type,
-            "enabled": getattr(self, "enabled", False),
-            "running": self.running,
+            "state": state,
+            "enabled": enabled,
+            "running": running,
             "thread_alive": self.is_thread_alive(),
-            "last_success_ts": self.last_success_ts,
-            "collect_error_count": self.collect_error_count,
-            "map_lookup_fail_count": self.map_lookup_fail_count,
+            "last_success_ts": last_success,
+            "last_success_age_s": age,
+            "collect_error_count": errors,
+            "map_lookup_fail_count": map_errors,
+            "output_drop_count": output_drops,
+            "reason_category": reason,
             "cleaned_up": getattr(self, "_cleaned_up", False),
         }
 

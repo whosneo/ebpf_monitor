@@ -18,6 +18,18 @@ except ImportError:
 
 # 本地模块导入
 from .monitors.base import BaseMonitor
+from .utils.error_taxonomy import (
+    CLEANUP_FAILED,
+    CONFIG_MISSING,
+    MONITOR_LOAD_FAILED,
+    MONITOR_START_FAILED,
+    RESTART_FAILED,
+    STATE_DEGRADED,
+    STATE_FAILED,
+    STATE_HEALTHY,
+    STATE_STARTING,
+    STATE_STOPPED,
+)
 
 if TYPE_CHECKING:
     # noinspection PyUnusedImports
@@ -36,6 +48,7 @@ class MonitorStatus:
         self.last_update = last_update  # type: float
         self.restart_count = 0  # type: int
         self.degraded = False  # type: bool
+        self.reason_category = None  # type: Optional[str]
         self.last_error_count_snapshot = 0  # type: int
         self.restart_timestamps = []  # type: List[float]
 
@@ -168,6 +181,7 @@ class eBPFMonitor:
             with self.state_lock:
                 self.monitor_status[monitor_type].loaded = True
                 self.monitor_status[monitor_type].error = None
+                self.monitor_status[monitor_type].reason_category = None
                 self.monitor_status[monitor_type].last_update = time.time()
             self.output_controller.register_monitor(monitor_type, monitor)
             self.logger.info("{}监控器加载成功".format(monitor_type))
@@ -177,6 +191,7 @@ class eBPFMonitor:
             self.logger.error(error_msg)
             with self.state_lock:
                 self.monitor_status[monitor_type].error = error_msg
+                self.monitor_status[monitor_type].reason_category = MONITOR_LOAD_FAILED
             return False
 
     def start(self):
@@ -231,11 +246,13 @@ class eBPFMonitor:
                     with self.state_lock:
                         self.monitor_status[monitor_type].running = True
                         self.monitor_status[monitor_type].error = None
+                        self.monitor_status[monitor_type].reason_category = None
                     success_count += 1
                     self.logger.info("{}监控器启动成功".format(monitor_type))
                 else:
                     with self.state_lock:
                         self.monitor_status[monitor_type].error = "启动失败"
+                        self.monitor_status[monitor_type].reason_category = MONITOR_START_FAILED
                     self.logger.error("{}监控器启动失败".format(monitor_type))
 
             except Exception as e:
@@ -243,6 +260,7 @@ class eBPFMonitor:
                 self.logger.error(error_msg)
                 with self.state_lock:
                     self.monitor_status[monitor_type].error = error_msg
+                    self.monitor_status[monitor_type].reason_category = MONITOR_START_FAILED
 
         self.logger.info("监控器启动完成: {}/{}".format(success_count, len(self.monitors)))
         return success_count > 0
@@ -368,6 +386,7 @@ class eBPFMonitor:
                 cfg = getattr(self.monitors_config, name)
             except AttributeError:
                 status.error = "config missing"
+                status.reason_category = CONFIG_MISSING
                 # 不改 self.monitors：旧实例仍在
                 return False
 
@@ -376,6 +395,7 @@ class eBPFMonitor:
                 new = factory.create_monitor(self.all_monitors[name], name, cfg)
             except Exception as e:
                 status.error = "create failed: {}".format(e)
+                status.reason_category = RESTART_FAILED
                 self.logger.error("restart create {}: {}".format(name, e))
                 # 旧实例仍在 map 中
                 return False
@@ -392,11 +412,16 @@ class eBPFMonitor:
 
             if not new.load_ebpf_program():
                 status.error = "reload load failed"
+                status.reason_category = MONITOR_LOAD_FAILED
                 # 不替换：清理失败的新实例，旧实例继续服务
                 try:
                     new.cleanup()
-                except Exception:
-                    pass
+                except Exception as cleanup_error:
+                    self.logger.error(
+                        "restart cleanup failed name=%s category=%s: %s",
+                        name, CLEANUP_FAILED, cleanup_error,
+                    )
+                status.reason_category = MONITOR_LOAD_FAILED
                 self.logger.error("restart load failed name=%s; keeping previous instance", name)
                 return False
 
@@ -412,6 +437,7 @@ class eBPFMonitor:
 
             if not new.run():
                 status.error = "reload run failed"
+                status.reason_category = MONITOR_START_FAILED
                 status.loaded = True
                 status.running = False
                 # 新实例保留在 map 中，避免 key 丢失；status 与实例一致
@@ -424,6 +450,7 @@ class eBPFMonitor:
             status.loaded = True
             status.running = True
             status.error = None
+            status.reason_category = None
             status.last_update = now
             status.restart_count += 1
             status.restart_timestamps.append(now)
@@ -445,8 +472,8 @@ class eBPFMonitor:
             self.logger.error("restart stop {}: {}".format(name, e))
         try:
             self.output_controller.unregister_monitor(name)
-        except Exception:
-            pass
+        except Exception as error:
+            self.logger.debug("restart unregister %s: %s", name, error)
         try:
             instance.cleanup()
         except Exception as e:
@@ -454,22 +481,53 @@ class eBPFMonitor:
 
     def get_health(self):
         # type: () -> Dict[str, Any]
-        """进程级 + 各监控器健康快照（JSON 可序列化）。"""
+        """进程级 + 各监控器健康快照（JSON 可序列化）。
+
+        进程状态由各监控器状态聚合：failed 优先，其次 degraded，再 healthy；
+        未运行时为 stopped，尚未创建监控器时为 starting。
+        """
         monitors = {}
         with self.state_lock:
             for name, mon in self.monitors.items():
                 try:
                     h = mon.get_health()
                 except Exception as e:
-                    h = {"type": name, "error": str(e)}
+                    h = {
+                        "type": name,
+                        "state": STATE_FAILED,
+                        "reason_category": "health_failed",
+                        "error": str(e),
+                    }
                 st = self.monitor_status.get(name)
                 if st is not None:
                     h["status_error"] = st.error
                     h["restart_count"] = st.restart_count
                     h["degraded"] = st.degraded
+                    h["reason_category"] = st.reason_category or h.get("reason_category")
                 monitors[name] = h
             running = self.running
+
+        states = [item.get("state") for item in monitors.values()]
+        if not running:
+            state = STATE_STOPPED
+        elif any(value == STATE_FAILED for value in states):
+            state = STATE_FAILED
+        elif any(value == STATE_DEGRADED for value in states) or any(
+                item.get("degraded") for item in monitors.values()):
+            state = STATE_DEGRADED
+        elif monitors and all(value == STATE_HEALTHY for value in states):
+            state = STATE_HEALTHY
+        else:
+            state = STATE_STARTING
+
+        reason = None
+        for item in monitors.values():
+            if item.get("reason_category"):
+                reason = item["reason_category"]
+                break
         return {
+            "state": state,
+            "reason_category": reason,
             "running": running,
             "watchdog_enabled": self.watchdog_enabled,
             "monitors": monitors,

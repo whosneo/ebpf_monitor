@@ -1,0 +1,55 @@
+# 错误分类与健康契约
+
+本文件是运行时错误类别与 `get_health()` 字段的唯一约定。日志、`tools/ops` 的 `category` 与监控器健康快照必须使用这里的稳定字符串；新增类别必须同时更新 `src/utils/error_taxonomy.py`、本文件与相关测试。
+
+## 错误分类
+
+| 类别 | 含义 | 处理 |
+|---|---|---|
+| `config_invalid` / `config_missing` | 配置非法或缺失 | 失败关闭，退出 1 |
+| `usage` | 命令用法错误 | 退出 2 |
+| `permission_denied` | 非 root 且无 CAP_BPF/CAP_SYS_ADMIN | 环境不可用，退出 3 |
+| `kernel_unsupported` | 内核低于 3.10 | 环境不可用，退出 3 |
+| `headers_missing` | 缺内核头文件 | 环境不可用，退出 3 |
+| `bcc_import_failed` | 无法 import bcc | 环境不可用，退出 3 |
+| `tracefs_missing` / `kallsyms_unreadable` | tracefs/kallsyms 不可用 | 环境不可用，退出 3 |
+| `hardware_unavailable` | 目标网卡/硬件不存在 | 环境不可用，退出 3 |
+| `probe_attach_failed` | kprobe/tracepoint/uprobe attach 失败 | 监控器失败；ufunc/nic 可按已声明能力软失败 |
+| `map_missing` / `map_lookup_failed` | 统计 map 不存在或读取失败 | 监控器降级/失败 |
+| `collect_failed` | 采集循环异常 | 监控器降级 |
+| `target_not_found` | 配置的目标进程不存在 | 软等待或降级，不伪造成功 |
+| `uprobe_symbol_missing` | 运维提供的 binary/符号不存在 | ufunc 软失败，其他监控器不受影响 |
+| `no_success` | 超过一个周期没有成功采集 | 健康 `degraded`/`failed`，watchdog 可重启 |
+| `monitor_load_failed` / `monitor_start_failed` | 加载或启动失败 | 监控器失败 |
+| `monitor_not_running` | 进程在运行但监控器线程不在 | 健康 `failed` |
+| `restart_failed` / `cleanup_failed` | 重启或清理失败 | 保留旧实例或标记降级 |
+| `output_io_failed` / `output_dropped` | CSV/控制台写入失败或队列丢弃 | 健康 `degraded`，不得把丢弃写成 0 |
+
+软失败只允许用于已声明的可选能力（当前为 `ufunc` 的 uprobe、`nic` 的 driver-specific 探针），且必须写入 `reason_category`；不得用软失败掩盖配置错误、权限问题或代码缺陷。
+
+## 健康快照
+
+`BaseMonitor.get_health()` 返回：
+
+| 字段 | 类型 | 语义 |
+|---|---|---|
+| `type` | string | 注册名 |
+| `state` | string | `starting` / `healthy` / `degraded` / `failed` / `disabled` / `stopped` |
+| `enabled` | bool | 配置是否启用 |
+| `running` | bool | 采集线程是否运行 |
+| `thread_alive` | bool | 线程是否存活 |
+| `last_success_ts` | float | 最近成功采集的 Unix 时间；从未成功为 0 |
+| `last_success_age_s` | float \| null | 距最近成功的秒数；从未成功为 `null`，**不是 0** |
+| `collect_error_count` | int | 采集异常累计 |
+| `map_lookup_fail_count` | int | map 读取失败累计 |
+| `output_drop_count` | int | 输出队列丢弃累计 |
+| `reason_category` | string \| null | 最近失败/降级类别 |
+| `cleaned_up` | bool | 资源是否已清理 |
+
+`eBPFMonitor.get_health()` 额外返回进程级 `state`、`reason_category`、`running`、`watchdog_enabled`、`monitors` 与 `start_time`。进程状态按监控器状态聚合：任一 `failed` → `failed`；否则任一 `degraded` → `degraded`；全部 `healthy` → `healthy`；未运行 → `stopped`；其余 → `starting`。
+
+## 禁止项
+
+- 不得 `except Exception: pass` 或裸 `except:`；捕获后必须记录日志、设置 `reason_category`、更新计数或重新抛出。
+- 不得用旧健康值冒充当前状态；采样失败时保留 `unknown`，不能写成 0。
+- 不得把 `pid` 等无界值作为 Prometheus 标签；使用聚合或 top-N。

@@ -49,6 +49,16 @@ class SourcecheckTest(unittest.TestCase):
             problems = sourcecheck.check(root)["problems"]
             self.assertTrue(any("必须 import 生产监控器" in item for item in problems))
 
+    def test_silent_except_fails(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _tree(root, "from src.monitors.foo import Foo\n")
+            _write(root, "src/utils/bad.py",
+                   "def f():\n    try:\n        pass\n"
+                   "    except Exception:\n        pass\n")
+            problems = sourcecheck.check(root)["problems"]
+            self.assertTrue(any("静默 pass" in item for item in problems))
+
     def test_old_name_and_print_fail(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

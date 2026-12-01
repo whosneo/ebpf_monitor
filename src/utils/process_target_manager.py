@@ -162,8 +162,9 @@ class ProcessTargetManager(object):
                     try:
                         table.update(key, val)
                         continue
-                    except Exception:
-                        pass
+                    except Exception as e:
+                        if self.logger:
+                            self.logger.debug("pid_allow update fallback {}: {}".format(pid, e))
                 table[key] = val
             except Exception as e:
                 if self.logger:
@@ -172,7 +173,9 @@ class ProcessTargetManager(object):
         # 2) 再删除过期 PID
         try:
             existing = list(table.keys())
-        except Exception:
+        except Exception as e:
+            if self.logger:
+                self.logger.debug("pid_allow list keys: {}".format(e))
             existing = []
         for key in existing:
             try:
@@ -190,11 +193,16 @@ class ProcessTargetManager(object):
                         table.pop(key)
                     else:
                         del table[key]
-                except Exception:
+                except Exception as e:
                     try:
                         table.delete(key)
-                    except Exception:
-                        pass
+                    except Exception as delete_error:
+                        if self.logger:
+                            self.logger.debug(
+                                "pid_allow delete {} failed: {} / {}".format(
+                                    pid, e, delete_error
+                                )
+                            )
 
     @staticmethod
     def _as_key(table, pid):
@@ -208,7 +216,7 @@ class ProcessTargetManager(object):
                     k.value = pid
                     return k
             except Exception:
-                pass
+                return pid
         return pid
 
     @staticmethod
@@ -222,7 +230,7 @@ class ProcessTargetManager(object):
                     v.value = value
                     return v
             except Exception:
-                pass
+                return value
         return value
 
 

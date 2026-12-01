@@ -97,7 +97,7 @@ def run(root=None, monitor=None, seconds=5, config_path=None, preflight=True, sl
                        "{}s 内没有成功采集".format(seconds))
             return report
         if item.get("collect_error_count") or item.get("map_lookup_fail_count"):
-            report.add("smoke", STATUS_FAIL, "collect_errors",
+            report.add("smoke", STATUS_FAIL, "collect_failed",
                        "collect_errors={} map_lookup_failures={}".format(
                            item.get("collect_error_count"),
                            item.get("map_lookup_fail_count")))
@@ -112,14 +112,17 @@ def run(root=None, monitor=None, seconds=5, config_path=None, preflight=True, sl
         if ebpf is not None:
             try:
                 ebpf.stop()
-            except Exception:
-                pass
+            except Exception as error:
+                report.add("cleanup", "warn", "cleanup_failed",
+                           "停止失败: {}".format(error))
             try:
                 ebpf.cleanup()
-            except Exception:
-                pass
+            except Exception as error:
+                report.add("cleanup", "warn", "cleanup_failed",
+                           "清理监控器失败: {}".format(error))
         if context is not None:
             try:
                 context.cleanup()
-            except Exception:
-                pass
+            except Exception as error:
+                report.add("cleanup", "warn", "cleanup_failed",
+                           "清理上下文失败: {}".format(error))

@@ -24,6 +24,7 @@ from ..utils.monitor_data_utils import MonitorDataUtils
 from ..utils.decorators import register_monitor
 from ..utils.process_target_manager import ProcessTargetManager, decode_comm
 from ..utils.config_validator import ConfigValidator
+from ..utils.error_taxonomy import BCC_IMPORT_FAILED
 
 
 @register_monitor("ufunc")
@@ -91,9 +92,11 @@ class UfuncMonitor(BaseMonitor):
                 getattr(_BPF, "__init__", None)
             ):
                 self._uprobe_available = False
-        except Exception:
-            # 测试中 bcc 已由 conftest 注入；真实环境缺失则后续软失败
-            pass
+        except Exception as error:
+            # 测试中 bcc 已由 conftest 注入；真实环境缺失则后续软失败。
+            self._uprobe_available = False
+            self.reason_category = BCC_IMPORT_FAILED
+            self.logger.debug("ufunc: bcc import failed: %s", error)
 
     def _initialize(self, config):
         # type: (Dict[str, Any]) -> None
@@ -245,8 +248,8 @@ int trace_ufunc_entry_{fid}(struct pt_regs *ctx) {{
         if self.bpf is not None:
             try:
                 self.bpf.cleanup()
-            except Exception:
-                pass
+            except Exception as error:
+                self.logger.debug("ufunc: cleanup before reload: %s", error)
             self.bpf = None
             self._cleaned_up = False
         try:

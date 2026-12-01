@@ -15,6 +15,8 @@ MONITOR_GLOB = "src/monitors/*.py"
 CONFIG_FILES = ("config/monitor_config.yaml", "config/monitor_config.trading_server.yaml")
 REGISTER_RE = re.compile(r'^[ \t]*@register_monitor\s*\(\s*["\']([^"\']+)["\']', re.M)
 CLASS_RE = re.compile(r"^[ \t]*class\s+\w+\s*\(\s*BaseMonitor\s*\)", re.M)
+BARE_EXCEPT_RE = re.compile(r"^[ \t]*except\s*:\s*$", re.M)
+SILENT_EXCEPT_RE = re.compile(r"except\s+(?:Exception\s*)?:\s*\n[ \t]*pass\b", re.M)
 
 
 def _read(path):
@@ -50,6 +52,14 @@ def check(root):
                 problems.append("{}: 旧注册名 func 已禁用，使用 kfunc".format(relative))
         if re.search(r"^[ \t]*print\s*\(", text, re.M):
             problems.append("{}: 监控器不得直接 print，使用 logger".format(relative))
+
+    for path in sorted((root / "src").rglob("*.py")):
+        text = _read(path)
+        relative = str(path.relative_to(root))
+        if BARE_EXCEPT_RE.search(text):
+            problems.append("{}: 禁止裸 except".format(relative))
+        if SILENT_EXCEPT_RE.search(text):
+            problems.append("{}: 禁止 except 后静默 pass".format(relative))
 
     for relative in CONFIG_FILES:
         path = root / relative

@@ -433,8 +433,8 @@ class DaemonManager:
             if self.pid_file_handle:
                 try:
                     self.pid_file_handle.close()
-                except Exception:
-                    pass
+                except Exception as close_error:
+                    self.logger.debug("关闭PID文件失败: {}".format(close_error))
                 self.pid_file_handle = None
             return False
 
@@ -445,8 +445,8 @@ class DaemonManager:
             if self.pid_file_handle:
                 try:
                     self.pid_file_handle.close()
-                except Exception:
-                    pass
+                except Exception as close_error:
+                    self.logger.debug("关闭PID文件失败: {}".format(close_error))
                 self.pid_file_handle = None
 
             # 删除PID文件
