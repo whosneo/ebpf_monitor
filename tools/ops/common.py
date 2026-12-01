@@ -18,7 +18,7 @@ STATUS_FAIL = "fail"
 STATUS_UNAVAILABLE = "unavailable"
 
 
-class Check(object):
+class Check:
     def __init__(self, name, status, category, detail):
         self.name = name
         self.status = status
@@ -34,7 +34,7 @@ class Check(object):
         }
 
 
-class Report(object):
+class Report:
     def __init__(self):
         self.checks = []
 

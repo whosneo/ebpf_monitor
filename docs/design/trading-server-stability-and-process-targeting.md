@@ -206,7 +206,7 @@ flowchart TB
 5. **comm**：配置名截断到 15 字符匹配内核 comm。
 
 ```python
-class ProcessTargetManager(object):
+class ProcessTargetManager:
     def __init__(self, process_names, logger, match_mode="comm", refresh_interval_s=5.0):
         ...
 
@@ -214,19 +214,15 @@ class ProcessTargetManager(object):
         """扫描 /proc，更新 self._pids 与 self._comms_truncated"""
 
     def get_pids(self):
-        # type: () -> List[int]
         ...
 
     def should_include_comm(self, comm):
-        # type: (Any) -> bool
         """空目标列表 → True（全部允许）"""
 
     def should_include_pid(self, pid):
-        # type: (int) -> bool
         ...
 
     def sync_pid_allow_map(self, bpf, map_name="pid_allow"):
-        # type: (...) -> None
         """
         必需算法（禁止 clear 全表后再写）：
         1. new_set = 当前目标 PID 集合（targets 非空且已启用 ENABLE_PID_FILTER 时）
@@ -250,7 +246,6 @@ class ProcessTargetManager(object):
 ```python
 # src/monitors/base.py  — PR-05 必改文件之一
 def get_extra_cflags(self):
-    # type: () -> List[str]
     """子类可覆盖；默认空。不得修改 self.compile_flags 本身。"""
     return []
 
@@ -604,7 +599,7 @@ CSV_COLUMNS = [
 
 ```python
 # 类属性默认；运行时可被实例属性覆盖
-STATS_TABLES = None  # type: Optional[List[tuple]]
+STATS_TABLES = None
 
 def _iter_stats_tables(self):
     # 锁定解析序（D24）：
@@ -621,7 +616,6 @@ def _iter_stats_tables(self):
         yield item  # (map_name, record_type)
 
 def _normalize_stat_row(self, stat_data, record_type):
-    # type: (Dict[str, Any], str) -> Dict[str, Any]
     """默认 no-op。子类可写平字段。record_type 来自 STATS_TABLES 第二元。"""
     return stat_data
 
