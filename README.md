@@ -40,6 +40,9 @@ Grafana 仪表板与告警规则样例见 `config/` 及 docs/USER_GUIDE.md（需
 ## 文档
 
 - **唯一规划真相来源**：docs/ROADMAP.md（当前状态 + 下一阶段可验证目标，按 1-2-4-5-3 顺序执行）
+- **监控器契约**：docs/contracts/monitors.md（注册名/C/map/配置/测试/analyzer 的唯一事实表）
+- **兼容性与依赖事实**：docs/FACTS.md（Python/BCC/内核/依赖版本的唯一入口）
+- **错误与健康契约**：docs/contracts/errors.md
 - **决策记录**：docs/adr/0001-documentation-strategy-and-core-constraints.md
 - **用户指南**（含 Prometheus 集成）：docs/USER_GUIDE.md
 - **架构**：docs/ARCHITECTURE.md

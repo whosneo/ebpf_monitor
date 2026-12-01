@@ -24,6 +24,25 @@ DOC_COUNT_FILES = (
     "docs/USER_GUIDE.md",
     "docs/design/trading-server-stability-and-process-targeting.md",
 )
+FACTS_PATH = "docs/FACTS.md"
+FACT_ROWS = (
+    "runtime-python",
+    "analysis-python",
+    "bcc",
+    "kernel",
+    "PyYAML",
+    "psutil",
+    "pytest",
+    "pandas",
+    "numpy",
+    "matplotlib",
+    "seaborn",
+)
+REQUIRED_PACKAGES = {
+    "requirements.txt": ("PyYAML", "psutil", "bcc"),
+    "requirements-dev.txt": ("PyYAML", "psutil", "pytest"),
+    "analysis/requirements.txt": ("pandas", "numpy", "matplotlib", "seaborn"),
+}
 HEADER = (
     "monitor",
     "status",
@@ -180,6 +199,26 @@ def _map_set(value):
     return set(part.strip() for part in value.split(",") if part.strip())
 
 
+def check_dependencies(root):
+    """FACTS 表与声明文件的最低一致性；不联网、不探测宿主。"""
+    problems = []
+    facts = _read(root, FACTS_PATH)
+    if facts is None:
+        return ["{}: 缺少兼容性事实入口".format(FACTS_PATH)]
+    for name in FACT_ROWS:
+        if not re.search(r"^\|\s*{}\s*\|".format(re.escape(name)), facts, re.M):
+            problems.append("{}: 缺少组件行 {}".format(FACTS_PATH, name))
+    for relative, packages in REQUIRED_PACKAGES.items():
+        text = _read(root, relative)
+        if text is None:
+            problems.append("{}: 缺少依赖声明".format(relative))
+            continue
+        for package in packages:
+            if not re.search(r"(?m)^\s*{}\b".format(re.escape(package)), text):
+                problems.append("{}: 缺少 {}".format(relative, package))
+    return problems
+
+
 def check(root):
     rows, problems = parse_contract(root)
     registry, registry_problems = parse_registry(root)
@@ -228,6 +267,9 @@ def check(root):
                 missing = expected_maps - c_maps[c_name]
                 if missing:
                     problems.append("{}: C 文件缺 map {}".format(name, sorted(missing)))
+
+    if (root / FACTS_PATH).is_file():
+        problems.extend(check_dependencies(root))
 
     pattern = re.compile(r"(\d+)\s*个\s*(?:active\s*)?监控器")
     for relative in DOC_COUNT_FILES:

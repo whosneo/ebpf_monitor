@@ -11,6 +11,7 @@ MONITOR ?=
 setup:
 	$(PYTHON) -m venv .venv
 	.venv/bin/python -m pip install --upgrade pip
+	.venv/bin/python -m pip install -r requirements-dev.txt
 
 lint:
 	$(PYTHON) -m compileall -q src main.py tools

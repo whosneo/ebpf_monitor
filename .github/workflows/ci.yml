@@ -22,7 +22,7 @@ jobs:
           python-version: "3.11"
 
       - name: 安装测试依赖
-        run: python3 -m pip install pytest PyYAML psutil
+        run: python3 -m pip install -r requirements-dev.txt
 
       # 与本地 `make check` 同一组入口；CI 不另写检查逻辑。
       - name: 静态检查与事实校验
