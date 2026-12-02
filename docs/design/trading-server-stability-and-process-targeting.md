@@ -762,8 +762,8 @@ Phase 1 先做；Phase 2 加 pid_allow。
 
 ### 9.1 日志
 
-- rate-limit：map/attach 失败 60s 一条 summary。  
-- restart：`monitor_restart name= reason=`。  
+- rate-limit：map/pid/采集/输出失败 60s 一条 summary；首条带栈，窗口内重复只计数。
+- restart：`monitor_restart name= reason=`；软等待记 `monitor_soft_wait`。
 - Phase 0 运维注记：修复前 process_trade CSV 可能因 map 名长期为空。
 
 ### 9.2 自健康（Phase 4 最低交付，锁定）

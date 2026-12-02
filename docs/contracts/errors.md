@@ -7,6 +7,7 @@
 | 类别 | 含义 | 处理 |
 |---|---|---|
 | `config_invalid` / `config_missing` | 配置非法或缺失 | 失败关闭，退出 1 |
+| `startup_failed` | 启动阶段未捕获异常（含日志初始化失败兜底） | 写 stderr/日志后退出 1 |
 | `usage` | 命令用法错误 | 退出 2 |
 | `permission_denied` | 非 root 且无 CAP_SYS_ADMIN | 环境不可用，退出 3 |
 | `kernel_unsupported` | 内核低于 Kylin 目标 4.19 | 环境不可用，退出 3 |
@@ -21,11 +22,12 @@
 | `uprobe_symbol_missing` | 运维提供的 binary/符号不存在 | ufunc 软失败，其他监控器不受影响 |
 | `no_success` | 超过一个周期没有成功采集 | 健康 `degraded`/`failed`，watchdog 可重启 |
 | `monitor_load_failed` / `monitor_start_failed` | 加载或启动失败 | 监控器失败 |
+| `monitor_unknown` | 指定的注册名不存在 | 创建失败，保留其它监控器 |
 | `monitor_not_running` | 进程在运行但监控器线程不在 | 健康 `failed` |
 | `restart_failed` / `cleanup_failed` | 重启或清理失败 | 保留旧实例或标记降级 |
 | `output_io_failed` / `output_dropped` | CSV/控制台写入失败或队列丢弃 | 健康 `degraded`，不得把丢弃写成 0 |
 
-软失败只允许用于已声明的可选能力（当前为 `ufunc` 的 uprobe、`nic` 的 driver-specific 探针），且必须写入 `reason_category`；不得用软失败掩盖配置错误、权限问题或代码缺陷。
+软失败只允许用于已声明的可选能力（当前为 `ufunc` 的 uprobe、`nic` 的 driver-specific 探针），且必须写入 `reason_category`；不得用软失败掩盖配置错误、权限问题或代码缺陷。软等待（如 `ufunc.waiting_for_process`）在 `get_health()` 中只能是 `starting`（从未成功）或 `degraded`（曾成功后又等待），不得报 `healthy`。
 
 ## 健康快照
 
@@ -43,10 +45,13 @@
 | `collect_error_count` | int | 采集异常累计 |
 | `map_lookup_fail_count` | int | map 读取失败累计 |
 | `output_drop_count` | int | 输出队列丢弃累计 |
-| `reason_category` | string \| null | 最近失败/降级类别 |
+| `output_error_count` | int | CSV/控制台写入与刷新失败累计 |
+| `reason_category` | string \| null | 最近失败/降级类别；软等待也在这里写明原因 |
 | `cleaned_up` | bool | 资源是否已清理 |
 
-`eBPFMonitor.get_health()` 额外返回进程级 `state`、`reason_category`、`running`、`watchdog_enabled`、`monitors` 与 `start_time`。进程状态按监控器状态聚合：任一 `failed` → `failed`；否则任一 `degraded` → `degraded`；全部 `healthy` → `healthy`；未运行 → `stopped`；其余 → `starting`。
+`eBPFMonitor.get_health()` 额外返回进程级 `state`、`reason_category`、`running`、`watchdog_enabled`、`monitors`、`start_time` 与 `log`（日志文件路径及 `write_errors`/`prune_errors`）。进程状态按监控器状态聚合：任一 `failed` → `failed`；否则任一 `degraded` → `degraded`；全部 `healthy` → `healthy`；未运行 → `stopped`；其余 → `starting`。
+
+`ufunc.get_health()` 额外返回 `waiting_for_process`、`attached_count`、`uprobe_unavailable`；软等待时状态按上面的 `starting`/`degraded` 规则聚合，不能是 `healthy`。
 
 ## 日志行
 
@@ -55,9 +60,10 @@
 可被外部检索的事件使用 `event key=value`，`category=` 必须是本文件的稳定字符串：
 
 - 启动、加载、attach 的一次性失败：`logger.error(..., exc_info=True)`，第一条失败带栈。
-- 周期采集、map 读取、pid 刷新：一行，不带栈。同一 key 60 秒内只发一条；被抑制的次数在窗口结束时写成 `log_summary key=%s category=%s suppressed=%s window_s=%s`。
-- 周期错误只增加计数（`collect_error_count` / `map_lookup_fail_count`）。不要据此把 `reason_category` 钉死，否则 `get_health()` 会把还能采集的监控器标成永久 `failed`。
-- `reason_category` 仍表示当前无法继续的失败（加载、启动、清理、配置缺失）。
+- 周期采集、map 读取、pid 刷新、输出/CSV 写入：同一 key 60 秒内只保留一条；首条带栈便于定位，窗口内的重复只计数。窗口结束后的下一次输出或显式 `flush_expired` 写一条 `log_summary key=%s category=%s suppressed=%s window_s=%s`（不带栈）。
+- 周期错误必须增加计数（`collect_error_count` / `map_lookup_fail_count` / `output_error_count`）。不要据此把 `reason_category` 钉死，否则 `get_health()` 会把还能采集的监控器标成永久 `failed`。
+- `reason_category` 仍表示当前无法继续的失败（加载、启动、清理、配置缺失）；软等待写 `target_not_found`/`probe_attach_failed`，但健康状态由等待规则处理，不是永久 `failed`。
+- watchdog 的 `dead_thread` / `stale_success` / `no_success_yet` / `error_delta` 是 `reason=` 字段，不是 `category=`；`no_success` 为健康类别保留值。
 
 ## 禁止项
 

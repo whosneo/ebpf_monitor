@@ -21,7 +21,7 @@
 - `restart_monitor`：Factory 新建实例（不复用 cleanup 后对象）。
 - Watchdog：死线程 / stale success / error delta + 重启退避。
 - `get_health()` + 日志；**无**内置 Prometheus HTTP exporter（文档不再宣称端口 9200 已实现）。
-- 日志文件固定 detailed（含 logger 名与行号），不随级别改成 simple。按天轮转，backupCount 14，单文件 50MiB，已轮转合计 200MiB。周期错误 60 秒一条 `log_summary`。
+- 日志文件固定 detailed（含 logger 名与行号），不随级别改成 simple。每天 0 点轮转，backupCount 14，单文件 50MiB，已轮转合计 200MiB；启动时也执行一次清理。周期采集、map/pid、输出/CSV 错误 60 秒一条 `log_summary`。日志写失败/清理失败计入 `get_health().log`。
 - CSV retention（可配置）；输出缓冲 drop 计数。
 - 主配置默认只启用 udp、process_trade（占位进程名，内核 PID 过滤）。无 PID 过滤的系统级探针和仅用户态过滤的 shm 默认关闭。
 - `config/monitor_config.trading_server.yaml` 在此基础上额外启用 shm，日志为 production/INFO。

@@ -31,9 +31,10 @@ sudo python main.py -d
 ## 日志
 
 - 文件：`logs/monitor.log`。格式固定为时间、级别、logger 名、行号、消息，INFO 时也不降成只有消息的短格式。
-- 控制台带 logger 名。`--verbose` 只把级别调到 DEBUG，不改格式。
-- 按天轮转，保留 14 个已轮转文件；单文件超过 50MiB 另存，已轮转文件合计超过 200MiB 删最旧的。编码 UTF-8。
-- 启动/加载失败带栈。周期采集错误同一类 60 秒一条，汇总行以 `log_summary` 开头。
+- 控制台带 logger 名。`--verbose` 只把全局级别调到 DEBUG，不改格式，也不覆盖 YAML 中显式配置的 logger 级别。
+- 每天 0 点轮转，保留 14 个已轮转文件；单文件超过 50MiB 另存，已轮转文件合计超过 200MiB 删最旧的。编码 UTF-8。启动时会先清理一次超限的旧轮转文件。
+- 启动/加载失败带栈。周期采集、map/pid、输出/CSV 错误同一类 60 秒一条，汇总行以 `log_summary` 开头。
+- 日志文件写入/清理失败计入健康快照的 `log.write_errors` / `log.prune_errors`；日志初始化失败会回退到 stderr 并记录 `startup_failed`。
 
 ## Prometheus + Grafana + 告警
 
