@@ -1,6 +1,6 @@
 # eBPF 监控系统 - 当前状态与下一阶段工作
 
-**最后更新**：2026-12-01（目标环境收敛到 Kylin 4.19 / Python 3.7；监控器契约与 factcheck）
+**最后更新**：2026-12-02（日志格式固定 detailed，周期错误 60 秒汇总）
 
 本文档是项目下一阶段工作的**唯一真相来源**。只记录当前真实事实和有明确验收标准的短期目标，不包含任何未来愿景或长期规划。
 
@@ -21,6 +21,7 @@
 - `restart_monitor`：Factory 新建实例（不复用 cleanup 后对象）。
 - Watchdog：死线程 / stale success / error delta + 重启退避。
 - `get_health()` + 日志；**无**内置 Prometheus HTTP exporter（文档不再宣称端口 9200 已实现）。
+- 日志文件固定 detailed（含 logger 名与行号），不随级别改成 simple。按天轮转，backupCount 14，单文件 50MiB，已轮转合计 200MiB。周期错误 60 秒一条 `log_summary`。
 - CSV retention（可配置）；输出缓冲 drop 计数。
 - 主配置默认只启用 udp、process_trade（占位进程名，内核 PID 过滤）。无 PID 过滤的系统级探针和仅用户态过滤的 shm 默认关闭。
 - `config/monitor_config.trading_server.yaml` 在此基础上额外启用 shm，日志为 production/INFO。

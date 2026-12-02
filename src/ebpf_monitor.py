@@ -6,17 +6,21 @@ eBPF性能监控工具
 """
 
 # 标准库导入
+import logging
 import threading
 import time
 
 from typing import TYPE_CHECKING
 
 # 本地模块导入
+from .utils.log_throttle import LogThrottle
 from .utils.error_taxonomy import (
     CLEANUP_FAILED,
+    CONFIG_INVALID,
     CONFIG_MISSING,
     MONITOR_LOAD_FAILED,
     MONITOR_START_FAILED,
+    MONITOR_UNKNOWN,
     RESTART_FAILED,
     STATE_DEGRADED,
     STATE_FAILED,
@@ -101,6 +105,7 @@ class eBPFMonitor:
         self._watchdog_stop = threading.Event()
         self._last_health_log_ts = 0.0
         self._health_log_interval_s = 60.0
+        self._log_throttle = LogThrottle(60.0)
 
         self._create_monitors()  # 创建监控器实例
 
@@ -156,15 +161,35 @@ class eBPFMonitor:
                 self.logger.debug("{}监控器已创建".format(monitor_type))
 
             except KeyError as e:
-                self.logger.error("未知的监控器类型 '{}': {}".format(monitor_type, e))
+                self.logger.error(
+                    "monitor_create_failed category=%s name=%s error=%s",
+                    MONITOR_UNKNOWN, monitor_type, e,
+                    exc_info=True,
+                )
             except AttributeError as e:
-                self.logger.error("监控器 '{}' 配置项缺失: {}".format(monitor_type, e))
+                self.logger.error(
+                    "monitor_create_failed category=%s name=%s error=%s",
+                    CONFIG_MISSING, monitor_type, e,
+                    exc_info=True,
+                )
             except IOError as e:
-                self.logger.error("监控器 '{}' eBPF文件不存在或无法读取: {}".format(monitor_type, e))
+                self.logger.error(
+                    "monitor_create_failed category=%s name=%s error=%s",
+                    MONITOR_LOAD_FAILED, monitor_type, e,
+                    exc_info=True,
+                )
             except (RuntimeError, ValueError) as e:
-                self.logger.error("监控器 '{}' 初始化失败: {}".format(monitor_type, e))
+                self.logger.error(
+                    "monitor_create_failed category=%s name=%s error=%s",
+                    CONFIG_INVALID, monitor_type, e,
+                    exc_info=True,
+                )
             except Exception as e:
-                self.logger.error("创建 '{}' 监控器时发生未知错误: {}".format(monitor_type, e))
+                self.logger.error(
+                    "monitor_create_failed category=%s name=%s error=%s",
+                    MONITOR_LOAD_FAILED, monitor_type, e,
+                    exc_info=True,
+                )
 
     def load(self):
         """加载所有监控器"""
@@ -223,7 +248,11 @@ class eBPFMonitor:
             self.logger.info("eBPF监控工具启动成功")
             return True
         except Exception as e:
-            self.logger.error("启动监控失败: {}".format(e))
+            self.logger.error(
+                "monitor_start_failed category=%s error=%s",
+                MONITOR_START_FAILED, e,
+                exc_info=True,
+            )
             return False
 
     def _start_monitors(self):
@@ -258,7 +287,11 @@ class eBPFMonitor:
 
             except Exception as e:
                 error_msg = "启动{}监控器失败: {}".format(monitor_type, e)
-                self.logger.error(error_msg)
+                self.logger.error(
+                    "monitor_start_failed category=%s name=%s error=%s",
+                    MONITOR_START_FAILED, monitor_type, e,
+                    exc_info=True,
+                )
                 with self.state_lock:
                     self.monitor_status[monitor_type].error = error_msg
                     self.monitor_status[monitor_type].reason_category = MONITOR_START_FAILED
@@ -285,7 +318,9 @@ class eBPFMonitor:
             self.logger.info("监控工具已关闭")
             return True
         except Exception as e:
-            self.logger.error("关闭监控工具时发生错误: {}".format(e))
+            self.logger.error(
+                "monitor_stop_failed error=%s", e, exc_info=True
+            )
             return False
 
     def _stop_monitors(self):
@@ -311,7 +346,11 @@ class eBPFMonitor:
                     self.output_controller.unregister_monitor(monitor_type)
                     self.logger.info("{}监控器已停止".format(monitor_type))
                 except Exception as e:
-                    self.logger.error("停止{}监控器失败: {}".format(monitor_type, e))
+                    self.logger.error(
+                        "monitor_stop_failed name=%s error=%s",
+                        monitor_type, e,
+                        exc_info=True,
+                    )
 
     def cleanup(self):
         """
@@ -332,7 +371,11 @@ class eBPFMonitor:
                 monitor.cleanup()
                 self.logger.debug("{}监控器资源已清理".format(monitor_type))
             except Exception as e:
-                self.logger.error("清理{}监控器资源失败: {}".format(monitor_type, e))
+                self.logger.error(
+                    "cleanup_failed category=%s name=%s error=%s",
+                    CLEANUP_FAILED, monitor_type, e,
+                    exc_info=True,
+                )
 
         self.all_monitors.clear()
         self.selected_monitors.clear()
@@ -405,7 +448,11 @@ class eBPFMonitor:
                 status = self.monitor_status.setdefault(name, MonitorStatus(name))
                 status.error = "create failed: {}".format(e)
                 status.reason_category = RESTART_FAILED
-            self.logger.error("restart create {}: {}".format(name, e))
+            self.logger.error(
+                "restart_failed category=%s name=%s error=%s",
+                RESTART_FAILED, name, e,
+                exc_info=True,
+            )
             return False
 
         if not new.enabled:
@@ -461,7 +508,11 @@ class eBPFMonitor:
                 try:
                     self.output_controller.register_monitor(name, new)
                 except Exception as e:
-                    self.logger.error("restart register {}: {}".format(name, e))
+                    self.logger.error(
+                        "restart_failed category=%s name=%s error=%s",
+                        RESTART_FAILED, name, e,
+                        exc_info=True,
+                    )
 
         if abandon:
             self._cleanup_unused_instance(name, new)
@@ -471,7 +522,11 @@ class eBPFMonitor:
             try:
                 old.cleanup()
             except Exception as e:
-                self.logger.error("restart cleanup {}: {}".format(name, e))
+                self.logger.error(
+                    "cleanup_failed category=%s name=%s error=%s",
+                    CLEANUP_FAILED, name, e,
+                    exc_info=True,
+                )
 
         if not new.run():
             with self.state_lock:
@@ -510,7 +565,11 @@ class eBPFMonitor:
                 return True
             result = instance.stop()
         except Exception as e:
-            self.logger.error("restart stop {}: {}".format(name, e))
+            self.logger.error(
+                "restart_failed category=%s name=%s error=%s",
+                RESTART_FAILED, name, e,
+                exc_info=True,
+            )
             return False
         if result is False:
             self.logger.error(
@@ -525,8 +584,9 @@ class eBPFMonitor:
             instance.cleanup()
         except Exception as cleanup_error:
             self.logger.error(
-                "restart cleanup failed name=%s category=%s: %s",
-                name, CLEANUP_FAILED, cleanup_error,
+                "cleanup_failed category=%s name=%s error=%s",
+                CLEANUP_FAILED, name, cleanup_error,
+                exc_info=True,
             )
 
     def _teardown_monitor_instance(self, name, instance):
@@ -540,7 +600,11 @@ class eBPFMonitor:
         try:
             instance.cleanup()
         except Exception as e:
-            self.logger.error("restart cleanup {}: {}".format(name, e))
+            self.logger.error(
+                "cleanup_failed category=%s name=%s error=%s",
+                CLEANUP_FAILED, name, e,
+                exc_info=True,
+            )
         return True
 
     def get_health(self):
@@ -617,7 +681,20 @@ class eBPFMonitor:
                 self._watchdog_tick()
                 self._maybe_log_health()
             except Exception as e:
-                self.logger.error("watchdog tick failed: {}".format(e))
+                throttle = getattr(self, "_log_throttle", None)
+                if throttle is None:
+                    self.logger.error(
+                        "watchdog_tick_failed error=%s", e, exc_info=True
+                    )
+                else:
+                    throttle.emit(
+                        self.logger,
+                        "watchdog_tick",
+                        logging.ERROR,
+                        "watchdog_tick_failed error=%s",
+                        e,
+                        exc_info=True,
+                    )
 
     def _maybe_log_health(self):
         """设计 §9.2：每 60s 限速 logger.info 一行 JSON 健康快照。"""
@@ -645,7 +722,10 @@ class eBPFMonitor:
                     )
                 self.logger.info("health_snapshot %s", " ".join(parts))
             except Exception as e2:
-                self.logger.warning("health log failed: {} / {}".format(e, e2))
+                self.logger.warning(
+                    "health_log_failed error=%s fallback_error=%s", e, e2,
+                    exc_info=True,
+                )
 
     def _watchdog_tick(self):
         """双条件 watchdog：死线程 / stale success / error delta。"""

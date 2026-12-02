@@ -199,7 +199,7 @@ def run_monitoring(args, context, selected_monitors):
             print("")
             logger.info("收到用户中断信号，正在关闭监控工具...")
         except Exception as e:
-            logger.error("监控循环异常: {}".format(e))
+            logger.error("monitor_loop_failed error=%s", e, exc_info=True)
         finally:
             # 守护进程模式：由perform_shutdown()统一管理关闭流程
             # 普通模式：直接调用stop()
@@ -209,7 +209,7 @@ def run_monitoring(args, context, selected_monitors):
                 ebpf_monitor.stop()
 
     except Exception as e:
-        logger.error("eBPF监控工具运行失败: {}".format(e))
+        logger.error("monitor_run_failed error=%s", e, exc_info=True)
         sys.exit(1)
     finally:
         # 清理资源

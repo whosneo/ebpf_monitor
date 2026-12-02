@@ -3,6 +3,7 @@
 
 from unittest.mock import MagicMock
 
+from src.utils.log_throttle import LogThrottle
 from src.utils.process_target_manager import (
     ProcessTargetManager,
     truncate_comm,
@@ -67,3 +68,23 @@ def test_sync_pid_allow_map_uses_write_then_delete():
     assert 10 in tbl
     assert 20 in tbl
     assert 5 not in tbl
+
+def test_missing_pid_allow_map_is_throttled_and_lazy():
+    logger = MagicMock()
+    ptm = ProcessTargetManager(["no_such_proc_xyz"], logger)
+    ptm._pids = {10}
+    ptm._last_refresh = 1e18
+    now = [50.0]
+    ptm._log_throttle = LogThrottle(60.0, time_fn=lambda: now[0])
+    bpf = MagicMock()
+    bpf.get_table.side_effect = RuntimeError("no map")
+    ptm.sync_pid_allow_map(bpf, "pid_allow")
+    ptm.sync_pid_allow_map(bpf, "pid_allow")
+    map_logs = [
+        call for call in logger.log.call_args_list
+        if call[0] and call[0][1] == "map_lookup_failed category=%s map=%s error=%s"
+    ]
+    assert len(map_logs) == 1
+    assert map_logs[0][1].get("exc_info") is True
+    # 参数在调用时绑定，但格式串本身不被 .format 提前展开
+    assert "%s" in map_logs[0][0][1]

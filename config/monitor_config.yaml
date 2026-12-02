@@ -21,26 +21,32 @@ app:
   watchdog_restart_window_s: 60
 
 # 日志配置
+# 文件固定 detailed（含 logger 名和行号），不随级别改成 simple。
+# handler 只由 LogManager 挂到 root。--verbose 只改级别。
 logging:
   version: 1
+  disable_existing_loggers: false
   level: INFO                     # DEBUG, INFO, WARNING, ERROR
   formatters:
     detailed:
       format: "%(asctime)s [%(levelname)s] %(name)s:%(lineno)d %(message)s"
     simple:
-      format: "%(asctime)s [%(levelname)s] %(message)s"
+      format: "%(asctime)s [%(levelname)s] %(name)s %(message)s"
   handlers:
     console:
       class: logging.StreamHandler
       formatter: simple
       stream: ext://sys.stdout
     file:
-      class: logging.handlers.TimedRotatingFileHandler
+      class: src.utils.log_handlers.BoundedDailyFileHandler
       formatter: detailed
       filename: monitor.log
       when: D
       interval: 1
-      backupCount: 365
+      backupCount: 14
+      maxBytes: 52428800          # 单文件 50MiB，超出另存，不覆盖同一天旧块
+      maxTotalBytes: 209715200    # 已轮转文件合计 200MiB
+      encoding: utf-8
 
 # 输出控制器配置
 output:

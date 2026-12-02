@@ -2,15 +2,15 @@
 """
 日志管理器
 
-负责管理日志记录器和日志输出配置，确保日志记录的正确性和一致性。
+负责把 yaml 里的 dictConfig 应用到标准库 logging。
+文件 formatter 以配置为准，不随级别改成 simple。
+handler 只挂在 root，命名空间 logger 只传播，避免一条记录写两遍。
 """
 
+import copy
 import logging
 import logging.config
-import sys
 import threading
-
-
 from pathlib import Path
 
 
@@ -24,8 +24,72 @@ LEVEL_MAP = {
     "CRITICAL": logging.CRITICAL,
 }
 
+
+def normalize_level(level, default=logging.INFO):
+    """接受 logging 常量或级别名。未知值回落到 default。"""
+    if isinstance(level, int):
+        return level
+    if isinstance(level, str):
+        return LEVEL_MAP.get(level.upper(), default)
+    return default
+
+
+def prepare_log_config(config, log_dir, namespace):
+    """生成 dictConfig 字典。不修改 config 上的原对象。
+
+    - 不改 handler 已声明的 formatter
+    - 带 filename 的 handler 补上绝对路径和 utf-8
+    - disable_existing_loggers 固定为 false
+    - handler 只挂 root；命名空间及其它 logger 传播、不自带 handler
+    """
+    log_dir = Path(log_dir)
+    log_config = {}
+    for key, value in config.__dict__.items():
+        if key.startswith("_"):
+            continue
+        if isinstance(value, (dict, list)):
+            log_config[key] = copy.deepcopy(value)
+        else:
+            log_config[key] = value
+
+    handlers = log_config.get("handlers") or {}
+    for handler in handlers.values():
+        if not isinstance(handler, dict) or "filename" not in handler:
+            continue
+        filename = handler["filename"]
+        path = Path(filename)
+        if not path.is_absolute():
+            handler["filename"] = str(log_dir / filename)
+        handler.setdefault("encoding", "utf-8")
+
+    level_name = str(getattr(config, "level", "INFO")).upper()
+    if level_name not in LEVEL_MAP:
+        level_name = "INFO"
+    log_config["disable_existing_loggers"] = False
+    log_config["root"] = {
+        "level": level_name,
+        "handlers": list(handlers.keys()),
+    }
+
+    loggers = log_config.get("loggers") or {}
+    for name, logger_cfg in list(loggers.items()):
+        if not isinstance(logger_cfg, dict):
+            continue
+        cleaned = dict(logger_cfg)
+        cleaned["handlers"] = []
+        cleaned["propagate"] = True
+        loggers[name] = cleaned
+    loggers[namespace] = {
+        "level": level_name,
+        "handlers": [],
+        "propagate": True,
+    }
+    log_config["loggers"] = loggers
+    return log_config
+
+
 class LogManager:
-    """日志管理类，负责初始化日志系统、管理上下文和提供 logger"""
+    """日志管理类，负责初始化日志系统并提供 logger。"""
 
     _instance = None
     _lock = threading.Lock()
@@ -40,24 +104,21 @@ class LogManager:
 
     def __init__(self, config_manager, log_dir="logs"):
         """初始化 LogManager"""
-        if not hasattr(self, "_initialized"):  # 防止重复初始化
+        if not hasattr(self, "_initialized"):
             self._initialized = False
             self._setup_log_manager(config_manager, log_dir)
             self._initialized = True
 
     def _setup_log_manager(self, config_manager, log_dir):
-        """
-        初始化日志系统，从配置中加载日志设置。
-        """
-        # 初始化日志记录器Map
+        """初始化日志系统，从配置中加载日志设置。"""
         self.loggers = {}
-
         self.config_manager = config_manager
 
         if Path(log_dir).is_absolute():
             self.log_dir = Path(log_dir)
         else:
             self.log_dir = self.config_manager.get_base_dir() / log_dir
+        self.log_dir.mkdir(parents=True, exist_ok=True)
 
         self.namespace = self.config_manager.get_app_name()
         self._apply_config(self.config_manager.get_log_config())
@@ -66,49 +127,16 @@ class LogManager:
         self.logger.info("日志管理器初始化完成")
 
     def _apply_config(self, config):
-        """应用配置"""
-        # 将配置对象转换为字典
-        log_config = {}
-        for key, value in config.__dict__.items():
-            if not key.startswith('_'):
-                log_config[key] = value
-
-        self.level = LEVEL_MAP.get(config.level.upper(), logging.INFO)
-
-        # 调整文件处理器中的路径
-        for handler in log_config["handlers"].values():
-            if handler.get("class") == "logging.handlers.TimedRotatingFileHandler":
-                if "filename" in handler:
-                    handler["filename"] = str(self.log_dir / handler["filename"])
-            handler["formatter"] = "detailed" if self.level <= logging.DEBUG else "simple"
-
-        # 确保配置中包含loggers部分
-        if not log_config.get("loggers"):
-            log_config["loggers"] = {}
-
-        # 为应用命名空间配置logger
-        log_config["loggers"][self.namespace] = {
-            "level": config.level.upper(),
-            "handlers": list(log_config["handlers"].keys()),
-            "propagate": False
-        }
-
-        # 配置根logger使用相同的handlers
-        if not log_config.get("root"):
-            log_config["root"] = {
-                "level": config.level.upper(),
-                "handlers": list(log_config["handlers"].keys())
-            }
-
-        # 应用日志配置
+        """应用配置。只改级别和路径，不改 formatter。"""
+        self.level = normalize_level(getattr(config, "level", "INFO"))
+        log_config = prepare_log_config(config, self.log_dir, self.namespace)
         logging.config.dictConfig(log_config)
 
     def get_logger(self, obj=None):
-        """获取指定名称的logger或者根据对象获取logger"""
+        """获取指定名称的 logger，或按对象类名获取。"""
         if isinstance(obj, str):
             name = obj
         elif obj:
-            # 如果是类对象，使用__name__；如果是实例对象，使用__class__.__name__
             if isinstance(obj, type):
                 name = obj.__name__
             else:
@@ -116,69 +144,42 @@ class LogManager:
         else:
             name = self.namespace
 
-        if obj != self:
-            self.logger.debug("获取logger: {}".format(name))
+        if obj != self and getattr(self, "logger", None) is not None:
+            self.logger.debug("获取logger: %s", name)
 
         if name not in self.loggers:
             new_logger = logging.getLogger(name)
             new_logger.setLevel(self.level)
-
-            # 检查logger是否正确配置，避免在logger上调用warning造成循环
-            if not self._initialized and not new_logger.handlers and not new_logger.parent.handlers:
-                # 使用标准错误输出而不是logger本身来输出警告
-                sys.stderr.write("警告: Logger \"{}\" 未配置handlers。日志配置可能存在问题。\n".format(name))
-
             self.loggers[name] = new_logger
 
         return self.loggers[name]
 
     def set_level(self, level):
-        """设置日志级别"""
-        self.logger.debug("设置日志级别为: {}".format(level))
-        self.level = level
-        logging.getLogger().setLevel(level)
-        logging.getLogger(self.namespace).setLevel(level)
+        """只改级别，不改 formatter。"""
+        normalized = normalize_level(level, default=self.level)
+        self.logger.debug("设置日志级别为: %s", normalized)
+        self.level = normalized
+        logging.getLogger().setLevel(normalized)
+        logging.getLogger(self.namespace).setLevel(normalized)
         for logger in self.loggers.values():
-            logger.setLevel(level)
+            logger.setLevel(normalized)
         self.logger.debug("设置日志级别完成")
 
     def get_log_file_path(self):
-        """
-        获取当前日志文件的路径
-        
-        从已配置的logging系统中获取文件处理器的实际文件路径。
-        
-        Returns:
-            Path: 日志文件的完整路径
-        """
+        """获取当前日志文件的路径。"""
         try:
-            # 从已配置的logging系统中获取文件处理器
-            from pathlib import Path
-
-            # 检查根logger的handlers
-            root_logger = logging.getLogger()
-            for handler in root_logger.handlers:
-                if isinstance(handler, logging.handlers.TimedRotatingFileHandler):
-                    if hasattr(handler, 'baseFilename'):
+            for owner in (logging.getLogger(), logging.getLogger(self.namespace)):
+                for handler in owner.handlers:
+                    if isinstance(handler, logging.FileHandler) and getattr(handler, "baseFilename", None):
                         return Path(handler.baseFilename)
-
-            # 检查应用命名空间logger的handlers
-            app_logger = logging.getLogger(self.namespace)
-            for handler in app_logger.handlers:
-                if isinstance(handler, logging.handlers.TimedRotatingFileHandler):
-                    if hasattr(handler, 'baseFilename'):
-                        return Path(handler.baseFilename)
-
         except Exception as error:
             logging.getLogger(__name__).debug(
                 "从 logging 系统获取日志路径失败: %s", error
             )
 
-        # 如果无法从logging系统获取，回退到配置文件方式
         try:
             log_config = self.config_manager.get_log_config()
             filename = log_config.handlers.get("file", {}).get("filename", "monitor.log")
             return self.log_dir / filename
         except Exception:
-            # 最终回退到默认路径
             return self.log_dir / "monitor.log"

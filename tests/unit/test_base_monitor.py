@@ -6,6 +6,7 @@ from unittest.mock import MagicMock
 
 from src.monitors.base import BaseMonitor, MonitorMode
 from src.utils.decorators import register_monitor
+from src.utils.log_throttle import LogThrottle
 
 @register_monitor("dummy_test")
 class DummyTestMonitor(BaseMonitor):
@@ -251,3 +252,35 @@ class TestMultiTableCollect:
         assert h["type"] == "dummy_test"
         assert "collect_error_count" in h
         assert "last_success_ts" in h
+
+    def test_load_failure_logs_stack_and_category(self, monitor_context, sample_config, monkeypatch):
+        m = DummyTestMonitor(monitor_context, sample_config)
+        m.get_ebpf_code = lambda: "int dummy() { return 0; }"
+        monkeypatch.setattr(
+            "src.monitors.base.BPF",
+            MagicMock(side_effect=RuntimeError("compile boom")),
+        )
+        assert m.load_ebpf_program() is False
+        assert m.reason_category == "monitor_load_failed"
+        args, kwargs = monitor_context.logger.error.call_args
+        assert args[0] == "ebpf_load_failed category=%s monitor=%s error=%s"
+        assert args[1] == "monitor_load_failed"
+        assert kwargs.get("exc_info") is True
+
+    def test_map_lookup_failure_throttled_without_sticky_failed(self, monitor_context, sample_config):
+        m = DummyTestMonitor(monitor_context, sample_config)
+        m.bpf = MagicMock()
+        m.bpf.get_table.side_effect = RuntimeError("missing map")
+        now = [1000.0]
+        m._log_throttle = LogThrottle(60.0, time_fn=lambda: now[0])
+        m._collect_and_output()
+        m._collect_and_output()
+        assert m.map_lookup_fail_count == 2
+        assert m.reason_category is None
+        assert monitor_context.logger.log.call_count == 1
+        now[0] = 1061.0
+        m._collect_and_output()
+        messages = [call[0][1] for call in monitor_context.logger.log.call_args_list]
+        assert messages[0] == "map_lookup_failed category=%s map=%s error=%s"
+        assert "log_summary key=%s category=%s suppressed=%s window_s=%s" in messages
+        assert messages.count("map_lookup_failed category=%s map=%s error=%s") == 2

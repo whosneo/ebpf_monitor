@@ -13,6 +13,8 @@ from pathlib import Path
 # 本地模块导入
 from .base import BaseMonitor
 from ..utils.decorators import register_monitor
+from ..utils.error_taxonomy import PROBE_ATTACH_FAILED
+from ..utils.log_throttle import log_attach_results
 
 @register_monitor("kfunc")
 class KfuncMonitor(BaseMonitor):
@@ -110,20 +112,22 @@ int trace_kfunc_{func_id} (struct pt_regs *ctx) {{
 
     def _configure_ebpf_program(self):
         """配置eBPF程序"""
-        # 附加探针
+        # 附加探针。失败不逐条 warning：第一条带栈，其余 debug，最后一条汇总。
         attached_count = 0
+        failures = []
         for func_id, func_name in self.matched_functions.items():
             try:
                 self.bpf.attach_kprobe(event=func_name, fn_name="trace_kfunc_{}".format(func_id))
                 attached_count += 1
-                self.logger.debug("成功附加探针到函数 {}".format(func_name))
+                self.logger.debug("probe_attach_ok func=%s", func_name)
             except Exception as e:
-                self.logger.warning("无法附加探针到函数 {}: {}".format(func_name, e))
+                failures.append((func_name, e))
+        log_attach_results(self.logger, PROBE_ATTACH_FAILED, attached_count, failures)
 
         if attached_count == 0:
             raise RuntimeError("没有成功附加任何探针")
 
-        self.logger.info("成功附加 {} 个函数探针".format(attached_count))
+        self.logger.info("成功附加 %s 个函数探针", attached_count)
 
     # ==================== 格式化方法实现 ====================
 

@@ -11,6 +11,7 @@ eBPF监控器基类
 """
 
 # 标准库导入
+import logging
 import re
 import time
 from threading import Thread, Event
@@ -27,6 +28,11 @@ from ..utils.config_validator import ConfigValidator
 from ..utils.data_processor import DataProcessor
 from ..utils.decorators import MONITOR_REGISTRY, require_bpf_loaded
 from ..utils.error_taxonomy import (
+    CLEANUP_FAILED,
+    COLLECT_FAILED,
+    MAP_LOOKUP_FAILED,
+    MONITOR_LOAD_FAILED,
+    MONITOR_START_FAILED,
     STATE_DEGRADED,
     STATE_DISABLED,
     STATE_FAILED,
@@ -34,6 +40,7 @@ from ..utils.error_taxonomy import (
     STATE_STARTING,
     STATE_STOPPED,
 )
+from ..utils.log_throttle import LogThrottle
 
 class MonitorMode(Enum):
     """监控器模式枚举
@@ -164,6 +171,8 @@ class BaseMonitor(ABC):
         self.map_lookup_fail_count = 0
         self.reason_category = None
         self._cleaned_up = False
+        # 周期错误 60 秒一条；不把 reason_category 钉成 failed。
+        self._log_throttle = LogThrottle(60.0)
 
         # 验证内核要求和依赖
         self._validate_requirements()
@@ -172,7 +181,7 @@ class BaseMonitor(ABC):
         self.enabled = config.get("enabled")
 
         if not self.enabled:
-            self.logger.debug("[BaseMonitor] {}监控器未启用".format(self.__class__.__name__))
+            self.logger.debug("{}监控器未启用".format(self.__class__.__name__))
             return
 
         self.interval = config.get("interval")
@@ -186,7 +195,7 @@ class BaseMonitor(ABC):
         # 应用配置（子类可以重写以进行额外初始化）
         self._initialize(config)
 
-        self.logger.debug("[BaseMonitor] {}监控器初始化完成".format(self.__class__.__name__))
+        self.logger.debug("{}监控器初始化完成".format(self.__class__.__name__))
 
     @property
     def mode(self):
@@ -213,7 +222,7 @@ class BaseMonitor(ABC):
             if not Path(tp_path).exists():
                 tp_path = "/sys/kernel/tracing/events/{}/enable".format(tp.replace(":", "/"))
                 if not Path(tp_path).exists():
-                    self.logger.warning("[BaseMonitor] Tracepoint {} 可能不可用".format(tp))
+                    self.logger.warning("Tracepoint {} 可能不可用".format(tp))
 
     def _initialize(self, config):
         """
@@ -241,14 +250,14 @@ class BaseMonitor(ABC):
             bool: 加载是否成功
         """
         if not self.enabled:
-            self.logger.warning("[BaseMonitor] {}监控未启用".format(self.__class__.__name__))
+            self.logger.warning("{}监控未启用".format(self.__class__.__name__))
             return False
 
         try:
             # 新 list：共享 compile_flags + 每监控器 extra（禁止原地 append 共享 list）
             cflags = list(self.compile_flags or []) + list(self.get_extra_cflags() or [])
             self.logger.debug(
-                "[BaseMonitor] 加载eBPF程序: {}, 编译标志: {}".format(self.ebpf_file, cflags)
+                "加载eBPF程序: {}, 编译标志: {}".format(self.ebpf_file, cflags)
             )
 
             # 编译和加载eBPF程序
@@ -256,25 +265,26 @@ class BaseMonitor(ABC):
             # 配置程序
             self._configure_ebpf_program()
 
-            self.logger.info("[BaseMonitor] {} eBPF程序加载成功".format(self.__class__.__name__))
+            self.logger.info("{} eBPF程序加载成功".format(self.__class__.__name__))
             return True
         except Exception as e:
             err = str(e)
+            self.reason_category = MONITOR_LOAD_FAILED
             self.logger.error(
-                "[BaseMonitor] {} eBPF程序加载失败: {}".format(
-                    self.__class__.__name__, e
-                )
+                "ebpf_load_failed category=%s monitor=%s error=%s",
+                MONITOR_LOAD_FAILED, self.type, e,
+                exc_info=True,
             )
             # 常见环境问题提示，便于区分代码 bug 与缺头文件/权限
             if "Failed to compile" in err or "Unable to find kernel headers" in err:
                 self.logger.error(
-                    "[BaseMonitor] 可能原因: 缺少匹配运行内核的头文件 "
+                    "可能原因: 缺少匹配运行内核的头文件 "
                     "(/lib/modules/$(uname -r)/build)。"
                     "安装 linux-headers-$(uname -r) 后重试。"
                 )
             elif "Operation not permitted" in err or "Permission denied" in err:
                 self.logger.error(
-                    "[BaseMonitor] 可能原因: 需要 root 或 CAP_SYS_ADMIN 权限。"
+                    "可能原因: 需要 root 或 CAP_SYS_ADMIN 权限。"
                 )
             return False
 
@@ -309,7 +319,7 @@ class BaseMonitor(ABC):
             bool: 启动是否成功
         """
         if self.running:
-            self.logger.warning("[BaseMonitor] {}监控器已经在运行".format(self.__class__.__name__))
+            self.logger.warning("{}监控器已经在运行".format(self.__class__.__name__))
             return True
 
         try:
@@ -319,11 +329,16 @@ class BaseMonitor(ABC):
             self.monitor_thread.start()
 
             self.running = True
-            self.logger.info("[BaseMonitor] {}监控器启动成功 (模式: {})".format(
+            self.logger.info("{}监控器启动成功 (模式: {})".format(
                 self.__class__.__name__, self.mode.value))
             return True
         except Exception as e:
-            self.logger.error("[BaseMonitor] 启动{}监控器失败: {}".format(self.__class__.__name__, e))
+            self.reason_category = MONITOR_START_FAILED
+            self.logger.error(
+                "monitor_start_failed category=%s monitor=%s error=%s",
+                MONITOR_START_FAILED, self.type, e,
+                exc_info=True,
+            )
             return False
 
     def _monitor_loop(self):
@@ -356,12 +371,20 @@ class BaseMonitor(ABC):
             if self.stop_event.wait(self.interval):
                 break  # 收到停止信号
 
+            self._log_throttle.flush_expired(self.logger)
             try:
                 self._on_collect_tick()
                 self._collect_and_output()
             except Exception as e:
                 self.collect_error_count += 1
-                self.logger.error("[BaseMonitor] 收集统计数据失败: {}".format(e))
+                self._log_throttle.emit(
+                    self.logger,
+                    "collect_failed",
+                    logging.ERROR,
+                    "collect_failed category=%s monitor=%s error=%s",
+                    COLLECT_FAILED, self.type, e,
+                    category=COLLECT_FAILED,
+                )
 
     def _event_monitor_loop(self):
         """事件驱动模式监控循环
@@ -373,13 +396,21 @@ class BaseMonitor(ABC):
         因 EVENT 模式从不走统计 pop 路径而触发 no_success_yet 重启。
         """
         while not self.stop_event.is_set():
+            self._log_throttle.flush_expired(self.logger)
             try:
                 self._poll_events()
                 # poll 正常返回即视为健康（无事件也算成功）
                 self.last_success_ts = time.time()
             except Exception as e:
                 self.collect_error_count += 1
-                self.logger.error("[BaseMonitor] 处理事件失败: {}".format(e))
+                self._log_throttle.emit(
+                    self.logger,
+                    "event_collect_failed",
+                    logging.ERROR,
+                    "collect_failed category=%s monitor=%s error=%s",
+                    COLLECT_FAILED, self.type, e,
+                    category=COLLECT_FAILED,
+                )
                 # 短暂休眠后重试，避免错误循环消耗CPU
                 if not self.stop_event.is_set():
                     self.stop_event.wait(0.1)
@@ -400,24 +431,24 @@ class BaseMonitor(ABC):
         调用方不得在此之后销毁 BPF。
         """
         if not self.running and not self.is_thread_alive():
-            self.logger.warning("[BaseMonitor] {}监控器未运行".format(self.__class__.__name__))
+            self.logger.warning("{}监控器未运行".format(self.__class__.__name__))
             return True
 
-        self.logger.info("[BaseMonitor] 正在停止{}监控...".format(self.__class__.__name__))
+        self.logger.info("正在停止{}监控...".format(self.__class__.__name__))
         self.stop_event.set()
 
         if self.monitor_thread and self.monitor_thread.is_alive():
             self.monitor_thread.join(timeout=self.MONITOR_THREAD_TIMEOUT)
             if self.monitor_thread.is_alive():
                 self.logger.error(
-                    "[BaseMonitor] {}监控线程在 {:.1f}s 内未退出，保留 BPF".format(
+                    "{}监控线程在 {:.1f}s 内未退出，保留 BPF".format(
                         self.__class__.__name__, self.MONITOR_THREAD_TIMEOUT
                     )
                 )
                 return False
 
         self.running = False
-        self.logger.info("[BaseMonitor] {}监控器已停止".format(self.__class__.__name__))
+        self.logger.info("{}监控器已停止".format(self.__class__.__name__))
         return True
 
     def _iter_stats_tables(self):
@@ -457,8 +488,13 @@ class BaseMonitor(ABC):
             except Exception as e:
                 self.map_lookup_fail_count += 1
                 self.collect_error_count += 1
-                self.logger.error(
-                    "[BaseMonitor] 获取统计表 {} 失败: {}".format(map_name, e)
+                self._log_throttle.emit(
+                    self.logger,
+                    "map_lookup_failed",
+                    logging.ERROR,
+                    "map_lookup_failed category=%s map=%s error=%s",
+                    MAP_LOOKUP_FAILED, map_name, e,
+                    category=MAP_LOOKUP_FAILED,
                 )
                 continue
 
@@ -471,13 +507,27 @@ class BaseMonitor(ABC):
                 except KeyError:
                     continue
                 except Exception as e:
-                    self.logger.warning("[BaseMonitor] 读取统计条目失败: {}".format(e))
+                    self._log_throttle.emit(
+                        self.logger,
+                        "stat_read_failed",
+                        logging.WARNING,
+                        "stat_read_failed category=%s error=%s",
+                        COLLECT_FAILED, e,
+                        category=COLLECT_FAILED,
+                    )
                     continue
 
                 try:
                     emit = self.should_collect(key, peeked)
                 except Exception as e:
-                    self.logger.warning("[BaseMonitor] 过滤统计条目失败: {}".format(e))
+                    self._log_throttle.emit(
+                        self.logger,
+                        "stat_filter_failed",
+                        logging.WARNING,
+                        "stat_filter_failed category=%s error=%s",
+                        COLLECT_FAILED, e,
+                        category=COLLECT_FAILED,
+                    )
                     continue
 
                 # 先读再决定是否弹出。阈值未达时留在 map 里跨 interval 累加；
@@ -490,7 +540,14 @@ class BaseMonitor(ABC):
                     except KeyError:
                         pass
                     except Exception as e:
-                        self.logger.warning("[BaseMonitor] 丢弃统计条目失败: {}".format(e))
+                        self._log_throttle.emit(
+                            self.logger,
+                            "stat_discard_failed",
+                            logging.WARNING,
+                            "stat_discard_failed category=%s error=%s",
+                            COLLECT_FAILED, e,
+                            category=COLLECT_FAILED,
+                        )
                     continue
 
                 try:
@@ -503,7 +560,14 @@ class BaseMonitor(ABC):
                 except KeyError:
                     continue
                 except Exception as e:
-                    self.logger.warning("[BaseMonitor] 处理统计条目失败: {}".format(e))
+                    self._log_throttle.emit(
+                        self.logger,
+                        "stat_process_failed",
+                        logging.WARNING,
+                        "stat_process_failed category=%s error=%s",
+                        COLLECT_FAILED, e,
+                        category=COLLECT_FAILED,
+                    )
                     continue
 
         # 成功完成 pop 循环（含 0 行）且至少一张表可用 → 更新 last_success
@@ -609,12 +673,12 @@ class BaseMonitor(ABC):
 
         # 检查是否已清理
         if getattr(self, "_cleaned_up", False):
-            self.logger.debug("[BaseMonitor] {} 资源已清理，跳过重复清理".format(self.__class__.__name__))
+            self.logger.debug("{} 资源已清理，跳过重复清理".format(self.__class__.__name__))
             return
 
         if self.is_thread_alive():
             self.logger.error(
-                "[BaseMonitor] {} 采集线程仍在运行，拒绝销毁 BPF".format(self.__class__.__name__)
+                "{} 采集线程仍在运行，拒绝销毁 BPF".format(self.__class__.__name__)
             )
             return
 
@@ -622,9 +686,14 @@ class BaseMonitor(ABC):
             try:
                 # 清理BPF对象
                 self.bpf.cleanup()
-                self.logger.debug("[BaseMonitor] {}监控器eBPF资源清理完成".format(self.type))
+                self.logger.debug("{}监控器eBPF资源清理完成".format(self.type))
             except Exception as e:
-                self.logger.error("[BaseMonitor] {}监控器eBPF资源清理失败: {}".format(self.type, e))
+                self.reason_category = CLEANUP_FAILED
+                self.logger.error(
+                    "cleanup_failed category=%s monitor=%s error=%s",
+                    CLEANUP_FAILED, self.type, e,
+                    exc_info=True,
+                )
 
         # 标记已清理（永久，禁止复用实例 restart）
         self._cleaned_up = True

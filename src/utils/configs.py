@@ -98,16 +98,29 @@ class LogConfig(ValidatedConfig):
         if formatters is None:
             formatters = {
                 "detailed": {"format": "%(asctime)s [%(levelname)s] %(name)s:%(lineno)d %(message)s"},
-                "simple": {"format": "%(levelname)s: %(message)s"}
+                "simple": {"format": "%(asctime)s [%(levelname)s] %(name)s %(message)s"},
             }
         self.formatters = formatters
 
-        # 默认处理器
+        # 默认处理器。文件固定 detailed；控制台带 logger 名，不带行号。
         if handlers is None:
             handlers = {
-                "console": {"class": "logging.StreamHandler", "formatter": "simple", "stream": "ext://sys.stdout"},
-                "file": {"class": "logging.handlers.TimedRotatingFileHandler", "formatter": "detailed",
-                         "filename": "monitor.log", "when": "D", "interval": 1, "backupCount": 365}
+                "console": {
+                    "class": "logging.StreamHandler",
+                    "formatter": "simple",
+                    "stream": "ext://sys.stdout",
+                },
+                "file": {
+                    "class": "src.utils.log_handlers.BoundedDailyFileHandler",
+                    "formatter": "detailed",
+                    "filename": "monitor.log",
+                    "when": "D",
+                    "interval": 1,
+                    "backupCount": 14,
+                    "maxBytes": 52428800,
+                    "maxTotalBytes": 209715200,
+                    "encoding": "utf-8",
+                },
             }
         self.handlers = handlers
 

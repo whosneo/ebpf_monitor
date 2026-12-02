@@ -6,6 +6,7 @@ BCC attach_uprobe / attach_uretprobe，统计聚合模式。
 默认 enabled: false。符号/函数列表由运维提供（D26），禁止臆造交易符号。
 """
 
+import logging
 import os
 
 
@@ -14,7 +15,12 @@ from .base import BaseMonitor
 from ..utils.monitor_data_utils import MonitorDataUtils
 from ..utils.decorators import register_monitor
 from ..utils.process_target_manager import ProcessTargetManager, decode_comm
-from ..utils.error_taxonomy import BCC_IMPORT_FAILED
+from ..utils.error_taxonomy import (
+    BCC_IMPORT_FAILED,
+    PROBE_ATTACH_FAILED,
+    TARGET_NOT_FOUND,
+)
+from ..utils.log_throttle import log_attach_results
 
 @register_monitor("ufunc")
 class UfuncMonitor(BaseMonitor):
@@ -197,8 +203,14 @@ int trace_ufunc_entry_{fid}(struct pt_regs *ctx) {{
             # 无有效 binary：进入软等待（仍算 load 成功，便于 run 循环重试）
             self.waiting_for_process = True
             self.attached_count = 0
-            self.logger.warning(
-                "ufunc: 等待目标进程/二进制（尚无有效路径）；每个周期将重试"
+            self._log_throttle.emit(
+                self.logger,
+                "ufunc_wait_binary",
+                logging.WARNING,
+                "target_not_found category=%s error=%s",
+                TARGET_NOT_FOUND,
+                "等待目标进程/二进制（尚无有效路径）；每个周期将重试",
+                category=TARGET_NOT_FOUND,
             )
             return True
 
@@ -223,13 +235,18 @@ int trace_ufunc_entry_{fid}(struct pt_regs *ctx) {{
         if not resolved:
             return
         self._attach_specs = resolved
-        self.logger.info("ufunc: 软等待结束后重试 load/attach")
+        self._log_throttle.emit(
+            self.logger,
+            "ufunc_retry_notice",
+            logging.INFO,
+            "ufunc retry load/attach",
+        )
         # 若已有 bpf，先 cleanup 再重建（符号/路径可能变化）
         if self.bpf is not None:
             try:
                 self.bpf.cleanup()
             except Exception as error:
-                self.logger.debug("ufunc: cleanup before reload: %s", error)
+                self.logger.debug("ufunc cleanup before reload: %s", error)
             self.bpf = None
             self._cleaned_up = False
         try:
@@ -237,12 +254,18 @@ int trace_ufunc_entry_{fid}(struct pt_regs *ctx) {{
             if ok and self.attached_count > 0:
                 self.waiting_for_process = False
                 self.logger.info(
-                    "ufunc: 等待后 attach 成功 (count={})".format(
-                        self.attached_count
-                    )
+                    "ufunc attach ok count=%s", self.attached_count
                 )
         except Exception as e:
-            self.logger.warning("ufunc: 重试 load/attach 失败: {}".format(e))
+            self._log_throttle.emit(
+                self.logger,
+                "ufunc_retry_attach",
+                logging.WARNING,
+                "probe_attach_failed category=%s error=%s",
+                PROBE_ATTACH_FAILED, e,
+                category=PROBE_ATTACH_FAILED,
+                exc_info=True,
+            )
 
     def _resolve_binary_from_pid(self):
         self._ptm.refresh()
@@ -272,10 +295,12 @@ int trace_ufunc_entry_{fid}(struct pt_regs *ctx) {{
         self._sync_pid_allow()
 
         attached = 0
+        failures = []
         for spec in self._attach_specs:
             binary = spec["binary"]
             name = spec["name"]
             fid = spec["func_id"]
+            target = "{}@{}".format(name, binary)
             try:
                 self.bpf.attach_uprobe(
                     name=binary,
@@ -291,17 +316,24 @@ int trace_ufunc_entry_{fid}(struct pt_regs *ctx) {{
                         pid=-1,
                     )
                 attached += 1
-                self.logger.debug("ufunc attached {} on {}".format(name, binary))
+                self.logger.debug("probe_attach_ok target=%s", target)
             except Exception as e:
-                self.logger.warning(
-                    "ufunc attach failed {}@{}: {}".format(name, binary, e)
-                )
+                failures.append((target, e))
+        log_attach_results(self.logger, PROBE_ATTACH_FAILED, attached, failures)
         self.attached_count = attached
         if attached == 0:
             # 软等待：不抛异常，让 load 返回 True 并在 tick 中重试
             self.waiting_for_process = True
             self.uprobe_unavailable = False
-            self.logger.warning("ufunc: 未挂上任何探针；进入 waiting_for_process")
+            self._log_throttle.emit(
+                self.logger,
+                "ufunc_no_probe",
+                logging.WARNING,
+                "probe_attach_failed category=%s error=%s",
+                PROBE_ATTACH_FAILED,
+                "未挂上任何探针；进入 waiting_for_process",
+                category=PROBE_ATTACH_FAILED,
+            )
             return
 
     def _normalize_stat_row(self, stat_data, record_type):

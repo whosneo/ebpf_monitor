@@ -6,8 +6,12 @@
 空目标列表语义：允许全部（用户态 should_include_* 返回 True；调用方不得启用内核过滤）。
 """
 
+import logging
 import os
 import time
+
+from .error_taxonomy import MAP_LOOKUP_FAILED
+from .log_throttle import LogThrottle
 
 
 # 内核 TASK_COMM_LEN 为 16，comm 最多 15 有效字符 + NUL
@@ -47,6 +51,7 @@ class ProcessTargetManager:
                 self._target_comms.add(t)
         self._pids = set()
         self._last_refresh = 0.0
+        self._log_throttle = LogThrottle(60.0)
         if self._target_comms:
             self.refresh()
 
@@ -109,8 +114,13 @@ class ProcessTargetManager:
                 except (IOError, OSError, ValueError):
                     continue
         except (IOError, OSError) as e:
-            if self.logger:
-                self.logger.warning("ProcessTargetManager refresh failed: {}".format(e))
+            self._log_throttle.emit(
+                self.logger,
+                "ptm_refresh",
+                logging.WARNING,
+                "process_target_refresh_failed error=%s",
+                e,
+            )
         self._pids = pids
 
     def sync_pid_allow_map(self, bpf, map_name="pid_allow"):
@@ -128,8 +138,15 @@ class ProcessTargetManager:
         try:
             table = bpf.get_table(map_name)
         except Exception as e:
-            if self.logger:
-                self.logger.error("sync_pid_allow_map get_table({}): {}".format(map_name, e))
+            self._log_throttle.emit(
+                self.logger,
+                "pid_allow_map",
+                logging.ERROR,
+                "map_lookup_failed category=%s map=%s error=%s",
+                MAP_LOOKUP_FAILED, map_name, e,
+                category=MAP_LOOKUP_FAILED,
+                exc_info=True,
+            )
             return
 
         # 1) 先写入新 PID
@@ -144,18 +161,20 @@ class ProcessTargetManager:
                         continue
                     except Exception as e:
                         if self.logger:
-                            self.logger.debug("pid_allow update fallback {}: {}".format(pid, e))
+                            self.logger.debug(
+                                "pid_allow update fallback pid=%s error=%s", pid, e
+                            )
                 table[key] = val
             except Exception as e:
                 if self.logger:
-                    self.logger.debug("pid_allow update {}: {}".format(pid, e))
+                    self.logger.debug("pid_allow update pid=%s error=%s", pid, e)
 
         # 2) 再删除过期 PID
         try:
             existing = list(table.keys())
         except Exception as e:
             if self.logger:
-                self.logger.debug("pid_allow list keys: {}".format(e))
+                self.logger.debug("pid_allow list keys error=%s", e)
             existing = []
         for key in existing:
             try:
@@ -179,9 +198,8 @@ class ProcessTargetManager:
                     except Exception as delete_error:
                         if self.logger:
                             self.logger.debug(
-                                "pid_allow delete {} failed: {} / {}".format(
-                                    pid, e, delete_error
-                                )
+                                "pid_allow delete pid=%s error=%s delete_error=%s",
+                                pid, e, delete_error,
                             )
 
     @staticmethod

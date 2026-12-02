@@ -75,7 +75,7 @@ class CapabilityChecker:
             return major, minor, patch
 
         except Exception as e:
-            self.logger.error("解析内核版本失败: {}".format(e))
+            self.logger.error("kernel_parse_failed error=%s", e, exc_info=True)
             return 0, 0, 0
 
     @staticmethod
@@ -116,10 +116,14 @@ class CapabilityChecker:
             if e.errno == errno.ENOSYS:
                 self.logger.error("eBPF系统调用不支持 (ENOSYS)")
             else:
-                self.logger.error("eBPF系统调用检查失败: {}".format(e))
+                self.logger.error(
+                    "ebpf_syscall_check_failed error=%s", e, exc_info=True
+                )
             return False
         except Exception as e:
-            self.logger.error("eBPF系统调用检查异常: {}".format(e))
+            self.logger.error(
+                "ebpf_syscall_check_failed error=%s", e, exc_info=True
+            )
             return False
 
     def check_ebpf_filesystem(self):

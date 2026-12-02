@@ -28,6 +28,13 @@ sudo python main.py -d
 
 配置文件：`config/monitor_config.yaml`（每监控器可配 enabled、interval、target_* 过滤、min_* 阈值等）。
 
+## 日志
+
+- 文件：`logs/monitor.log`。格式固定为时间、级别、logger 名、行号、消息，INFO 时也不降成只有消息的短格式。
+- 控制台带 logger 名。`--verbose` 只把级别调到 DEBUG，不改格式。
+- 按天轮转，保留 14 个已轮转文件；单文件超过 50MiB 另存，已轮转文件合计超过 200MiB 删最旧的。编码 UTF-8。
+- 启动/加载失败带栈。周期采集错误同一类 60 秒一条，汇总行以 `log_summary` 开头。
+
 ## Prometheus + Grafana + 告警
 
 - Prometheus：`PROMETHEUS_CONFIG` 是声明式指标提取辅助；本程序**不提供 HTTP exporter，也不监听 9200**。`config/prometheus.yml` 供外部抓取自行接入。

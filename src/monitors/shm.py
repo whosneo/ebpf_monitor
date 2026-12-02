@@ -24,6 +24,8 @@
 from .base import BaseMonitor
 from ..utils.monitor_data_utils import MonitorDataUtils
 from ..utils.decorators import register_monitor
+from ..utils.error_taxonomy import PROBE_ATTACH_FAILED
+from ..utils.log_throttle import log_attach_results
 from ..utils.process_target_manager import ProcessTargetManager
 
 # ==================== SHM常量定义 ====================
@@ -149,6 +151,7 @@ class ShmMonitor(BaseMonitor):
         ]
 
         attached = 0
+        failures = []
         for fn_name, is_ret, symbols in probe_specs:
             last_error = None
             ok = False
@@ -159,9 +162,8 @@ class ShmMonitor(BaseMonitor):
                     else:
                         self.bpf.attach_kprobe(event=symbol, fn_name=fn_name)
                     self.logger.info(
-                        "shm: 成功附加 {} 到 {}".format(
-                            "kretprobe" if is_ret else "kprobe", symbol
-                        )
+                        "probe_attach_ok probe=%s symbol=%s",
+                        "kretprobe" if is_ret else "kprobe", symbol,
                     )
                     attached += 1
                     ok = True
@@ -169,23 +171,19 @@ class ShmMonitor(BaseMonitor):
                 except Exception as e:
                     last_error = e
                     self.logger.debug(
-                        "shm: 无法附加 {} 到 {}，跳过: {}".format(
-                            fn_name, symbol, e
-                        )
+                        "probe_attach_failed category=%s probe=%s symbol=%s error=%s",
+                        PROBE_ATTACH_FAILED, fn_name, symbol, e,
                     )
             if not ok:
-                self.logger.warning(
-                    "shm: 探针 {} 全部符号失败，最后错误: {}".format(
-                        fn_name, last_error
-                    )
-                )
+                failures.append((fn_name, last_error or RuntimeError("no symbol")))
+        log_attach_results(self.logger, PROBE_ATTACH_FAILED, attached, failures)
 
         if attached == 0:
             raise RuntimeError(
                 "Failed to attach any shm kprobe/kretprobe; "
                 "no SHM symbols available on this kernel"
             )
-        self.logger.info("shm: 成功附加 {} 个探针".format(attached))
+        self.logger.info("成功附加 %s 个探针", attached)
 
     def should_collect(self, key, value):
         """判断是否应该收集数据"""

@@ -48,6 +48,17 @@
 
 `eBPFMonitor.get_health()` 额外返回进程级 `state`、`reason_category`、`running`、`watchdog_enabled`、`monitors` 与 `start_time`。进程状态按监控器状态聚合：任一 `failed` → `failed`；否则任一 `degraded` → `degraded`；全部 `healthy` → `healthy`；未运行 → `stopped`；其余 → `starting`。
 
+## 日志行
+
+外壳由 formatter 提供：文件固定 `detailed`（时间、级别、logger 名、行号），不随 INFO/DEBUG 切换。控制台带 logger 名。不要在消息里再手写 `[ClassName]`。
+
+可被外部检索的事件使用 `event key=value`，`category=` 必须是本文件的稳定字符串：
+
+- 启动、加载、attach 的一次性失败：`logger.error(..., exc_info=True)`，第一条失败带栈。
+- 周期采集、map 读取、pid 刷新：一行，不带栈。同一 key 60 秒内只发一条；被抑制的次数在窗口结束时写成 `log_summary key=%s category=%s suppressed=%s window_s=%s`。
+- 周期错误只增加计数（`collect_error_count` / `map_lookup_fail_count`）。不要据此把 `reason_category` 钉死，否则 `get_health()` 会把还能采集的监控器标成永久 `failed`。
+- `reason_category` 仍表示当前无法继续的失败（加载、启动、清理、配置缺失）。
+
 ## 禁止项
 
 - 不得 `except Exception: pass` 或裸 `except:`；捕获后必须记录日志、设置 `reason_category`、更新计数或重新抛出。

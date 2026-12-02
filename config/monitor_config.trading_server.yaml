@@ -22,24 +22,28 @@ app:
 
 logging:
   version: 1
+  disable_existing_loggers: false
   level: INFO
   formatters:
     detailed:
       format: "%(asctime)s [%(levelname)s] %(name)s:%(lineno)d %(message)s"
     simple:
-      format: "%(asctime)s [%(levelname)s] %(message)s"
+      format: "%(asctime)s [%(levelname)s] %(name)s %(message)s"
   handlers:
     console:
       class: logging.StreamHandler
       formatter: simple
       stream: ext://sys.stdout
     file:
-      class: logging.handlers.TimedRotatingFileHandler
+      class: src.utils.log_handlers.BoundedDailyFileHandler
       formatter: detailed
       filename: monitor.log
       when: D
       interval: 1
-      backupCount: 365
+      backupCount: 14
+      maxBytes: 52428800
+      maxTotalBytes: 209715200
+      encoding: utf-8
 
 output:
   buffer_size: 5000

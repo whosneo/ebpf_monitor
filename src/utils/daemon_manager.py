@@ -103,7 +103,7 @@ class DaemonManager:
                 else:
                     self.logger.debug("创建新会话成功")
             except OSError as e:
-                self.logger.error("setsid失败: {}".format(e))
+                self.logger.error("daemon_start_failed error=%s", e, exc_info=True)
                 os._exit(1)
 
             # 第二次fork
@@ -132,7 +132,7 @@ class DaemonManager:
             return True
 
         except OSError as e:
-            self.logger.error("守护进程化失败: {}".format(e))
+            self.logger.error("daemon_start_failed error=%s", e, exc_info=True)
             return False
 
     @staticmethod
