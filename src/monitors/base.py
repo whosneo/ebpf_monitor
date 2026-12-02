@@ -771,8 +771,32 @@ class BaseMonitor(ABC):
             Dict[str, Any]: CSV行数据字典
         """
         if self.CSV_COLUMNS:
-            return {col[0]: self._extract_column_value(col, data) for col in self.CSV_COLUMNS}
+            return {col[0]: self._extract_csv_column(col, data) for col in self.CSV_COLUMNS}
         return {k: v for k, v in data.items() if k not in ["timestamp", "time_str"]}
+
+    def _extract_csv_column(self, col, data):
+        """按 CSV_COLUMNS 声明取值。
+
+        支持：
+          ("列名", "key")
+          ("列名", "key", fn)
+          ("列名", ("k1", "k2"), fn)
+        不要把整条列定义交给 _extract_column_value：那个函数认的是控制台 key 规格。
+        """
+        if not isinstance(col, (tuple, list)) or len(col) < 2:
+            return ""
+        if len(col) >= 3 and callable(col[2]):
+            keys = col[1]
+            fn = col[2]
+            if isinstance(keys, (tuple, list)):
+                args = [data.get(k, "") for k in keys]
+            else:
+                args = [data.get(keys, "")]
+            return self._apply_transform(fn, args, type(self))
+        key = col[1]
+        if isinstance(key, (tuple, list)):
+            return ""
+        return data.get(key, "")
 
     # ==================== 控制台格式化 ====================
 

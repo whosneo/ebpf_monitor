@@ -73,6 +73,26 @@ class TestBaseMonitor:
         assert "comm" in header
         assert "count" in header
 
+    def test_csv_transform_single_and_multi_key(self, monitor_context, sample_config):
+        """声明式 CSV 转换必须作用在列定义上，不能把三元组当成控制台 key。"""
+        m = DummyTestMonitor(monitor_context, sample_config)
+
+        def double(value):
+            return int(value) * 2
+
+        def ratio(total, count):
+            return float(total) / float(count) if count else 0.0
+
+        m.CSV_COLUMNS = [
+            ("comm", "comm"),
+            ("doubled", "count", double),
+            ("avg", ("total_ns", "count"), ratio),
+        ]
+        row = m.monitor_csv_data({"comm": "trade", "count": 4, "total_ns": 800})
+        assert row["comm"] == "trade"
+        assert row["doubled"] == 8
+        assert row["avg"] == 200.0
+
     def test_prometheus_config_present(self, monitor_context, sample_config):
         m = DummyTestMonitor(monitor_context, sample_config)
         pcfg = m.get_prometheus_config()
