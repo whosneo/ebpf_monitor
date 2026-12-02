@@ -146,3 +146,9 @@ class OpenMonitor(BaseMonitor):
         if self.show_errors_only and value.error_count == 0:
             return False
         return True
+
+    def should_retain(self, key, value):
+        """次数不够时留在 map 里累加。只看错误且本窗口无错误则丢弃，避免路径 key 占满表。"""
+        if self.show_errors_only and value.error_count == 0:
+            return False
+        return value.count < self.min_count

@@ -148,3 +148,12 @@ class UdpMonitor(BaseMonitor):
             if avg_bytes < self.min_packet_size:
                 return False
         return True
+
+    def should_retain(self, key, value):
+        """非目标进程的 key 弹出丢弃。报文偏小则保留，避免每轮清零后永远过不了阈值。"""
+        if not self._ptm.should_include_comm(getattr(key, "comm", b"")):
+            return False
+        if self.min_packet_size <= 0:
+            return False
+        avg_bytes = value.total_bytes / value.count if value.count > 0 else 0
+        return avg_bytes < self.min_packet_size

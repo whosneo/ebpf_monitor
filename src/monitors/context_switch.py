@@ -104,3 +104,8 @@ class ContextSwitchMonitor(BaseMonitor):
         if total_switches < self.min_switches:
             return False
         return True
+
+    def should_retain(self, key, value):
+        """切换次数未达阈值时保留，跨采集周期累加。"""
+        total_switches = value.switch_in_count + value.switch_out_count
+        return total_switches < self.min_switches

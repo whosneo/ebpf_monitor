@@ -124,8 +124,15 @@ class BioMonitor(BaseMonitor):
 
     def should_collect(self, key, value):
         """判断是否应该收集数据"""
-        avg_ns = value.total_ns / value.count if value.count > 0 else 0
         if self.min_latency_us > 0:
+            avg_ns = value.total_ns / value.count if value.count > 0 else 0
             if avg_ns < self.min_latency_us * MonitorDataUtils.NS_TO_US:
                 return False
         return True
+
+    def should_retain(self, key, value):
+        """延迟未达阈值时保留，让后续 IO 继续累加。key 是 (comm, type)，基数有限。"""
+        if self.min_latency_us <= 0:
+            return False
+        avg_ns = value.total_ns / value.count if value.count > 0 else 0
+        return avg_ns < self.min_latency_us * MonitorDataUtils.NS_TO_US

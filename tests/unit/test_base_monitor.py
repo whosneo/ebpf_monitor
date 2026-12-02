@@ -175,6 +175,42 @@ class TestMultiTableCollect:
         assert normalized == ["type_a", "type_b"]
         assert m.last_success_ts > 0
         assert m.output_controller.handle_data.call_count == 2
+        t1.__getitem__.assert_called()
+        t1.pop.assert_called_once_with(k1)
+
+    def test_collect_retains_below_threshold(self, monitor_context, sample_config):
+        """阈值未达时不得 pop，否则下一周期无法累加。"""
+        m = DummyTestMonitor(monitor_context, sample_config)
+        m.should_collect = lambda key, value: False
+        m.should_retain = lambda key, value: True
+        table = MagicMock()
+        key = MagicMock()
+        table.keys.return_value = [key]
+        table.__getitem__.return_value = MagicMock(count=1)
+        m.bpf = MagicMock()
+        m.bpf.get_table.return_value = table
+
+        m._collect_and_output()
+
+        table.pop.assert_not_called()
+        m.output_controller.handle_data.assert_not_called()
+
+    def test_collect_discards_permanent_filter_miss(self, monitor_context, sample_config):
+        """永远不会输出的 key 必须弹出，避免占满 map。"""
+        m = DummyTestMonitor(monitor_context, sample_config)
+        m.should_collect = lambda key, value: False
+        m.should_retain = lambda key, value: False
+        table = MagicMock()
+        key = MagicMock()
+        table.keys.return_value = [key]
+        table.__getitem__.return_value = MagicMock()
+        m.bpf = MagicMock()
+        m.bpf.get_table.return_value = table
+
+        m._collect_and_output()
+
+        table.pop.assert_called_once_with(key)
+        m.output_controller.handle_data.assert_not_called()
 
     def test_map_lookup_fail_increments(self, monitor_context, sample_config):
         m = DummyTestMonitor(monitor_context, sample_config)

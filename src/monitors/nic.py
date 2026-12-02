@@ -131,3 +131,18 @@ class NicMonitor(BaseMonitor):
             if avg < self.min_latency_us:
                 return False
         return True
+
+    def should_retain(self, key, value):
+        """非目标进程丢弃。队列深度或延迟未达阈值时保留累加。"""
+        if not self._ptm.should_include_comm(getattr(key, "comm", b"")):
+            return False
+        if getattr(self, "min_queue_depth", 0) > 0:
+            if getattr(value, "queue_events", 0) < self.min_queue_depth:
+                return True
+        if getattr(self, "min_latency_us", 0) > 0:
+            avg = MonitorDataUtils.calc_avg_latency_us(
+                getattr(value, "total_ns", 0), getattr(value, "count", 0)
+            )
+            if avg < self.min_latency_us:
+                return True
+        return False

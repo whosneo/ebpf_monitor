@@ -455,13 +455,39 @@ class BaseMonitor(ABC):
 
             for key in keys_to_process:
                 try:
+                    peeked = monitor_stats[key]
+                except KeyError:
+                    continue
+                except Exception as e:
+                    self.logger.warning("[BaseMonitor] 读取统计条目失败: {}".format(e))
+                    continue
+
+                try:
+                    emit = self.should_collect(key, peeked)
+                except Exception as e:
+                    self.logger.warning("[BaseMonitor] 过滤统计条目失败: {}".format(e))
+                    continue
+
+                # 先读再决定是否弹出。阈值未达时留在 map 里跨 interval 累加；
+                # 永远不会输出的 key（类别关闭、进程名不匹配）必须弹出，否则占满表。
+                if not emit:
+                    if self.should_retain(key, peeked):
+                        continue
+                    try:
+                        monitor_stats.pop(key)
+                    except KeyError:
+                        pass
+                    except Exception as e:
+                        self.logger.warning("[BaseMonitor] 丢弃统计条目失败: {}".format(e))
+                    continue
+
+                try:
                     value = monitor_stats.pop(key)
-                    if self.should_collect(key, value):
-                        stat_data = {"timestamp": time.time()}
-                        stat_data.update(DataProcessor.struct_to_dict(key))
-                        stat_data.update(DataProcessor.struct_to_dict(value))
-                        stat_data = self._normalize_stat_row(stat_data, record_type)
-                        stats_list.append(stat_data)
+                    stat_data = {"timestamp": time.time()}
+                    stat_data.update(DataProcessor.struct_to_dict(key))
+                    stat_data.update(DataProcessor.struct_to_dict(value))
+                    stat_data = self._normalize_stat_row(stat_data, record_type)
+                    stats_list.append(stat_data)
                 except KeyError:
                     continue
                 except Exception as e:
@@ -493,6 +519,16 @@ class BaseMonitor(ABC):
             bool: 是否应该收集数据
         """
         return True
+
+    def should_retain(self, key, value):
+        """过滤未命中时是否把条目留在内核 map 里继续累加。
+
+        默认 False：弹出并丢弃。适用于永远不会变成输出行的 key
+        （类别关闭、进程名/shmid 不匹配、只看错误且本窗口无错误）。
+        阈值过滤（min_count、min_latency、min_switches、min_packet_size）
+        必须返回 True，否则每个采集周期的 pop 会让计数永远达不到阈值。
+        """
+        return False
 
     def is_thread_alive(self):
         """监控线程是否仍存活"""
