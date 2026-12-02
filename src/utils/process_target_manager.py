@@ -10,7 +10,7 @@ import logging
 import os
 import time
 
-from .error_taxonomy import MAP_LOOKUP_FAILED
+from .error_taxonomy import COLLECT_FAILED, MAP_LOOKUP_FAILED
 from .log_throttle import LogThrottle
 
 
@@ -85,6 +85,7 @@ class ProcessTargetManager:
 
     def refresh(self):
         """扫描 /proc，更新 self._pids。"""
+        self._log_throttle.flush_expired(self.logger)
         self._last_refresh = time.time()
         if not self._target_comms:
             self._pids = set()
@@ -118,8 +119,10 @@ class ProcessTargetManager:
                 self.logger,
                 "ptm_refresh",
                 logging.WARNING,
-                "process_target_refresh_failed error=%s",
-                e,
+                "process_target_refresh_failed category=%s error=%s",
+                COLLECT_FAILED, e,
+                category=COLLECT_FAILED,
+                exc_info=True,
             )
         self._pids = pids
 
@@ -140,7 +143,7 @@ class ProcessTargetManager:
         except Exception as e:
             self._log_throttle.emit(
                 self.logger,
-                "pid_allow_map",
+                "pid_allow_map:{}".format(map_name),
                 logging.ERROR,
                 "map_lookup_failed category=%s map=%s error=%s",
                 MAP_LOOKUP_FAILED, map_name, e,

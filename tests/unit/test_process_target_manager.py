@@ -69,6 +69,27 @@ def test_sync_pid_allow_map_uses_write_then_delete():
     assert 20 in tbl
     assert 5 not in tbl
 
+def test_refresh_flushes_expired_summary_without_new_error():
+    logger = MagicMock()
+    ptm = ProcessTargetManager([], logger)
+    now = [50.0]
+    ptm._log_throttle = LogThrottle(60.0, time_fn=lambda: now[0])
+    ptm._log_throttle.emit(
+        logger, "ptm_refresh", 30,
+        "process_target_refresh_failed category=%s error=%s", "collect_failed", "boom",
+        category="collect_failed",
+    )
+    ptm._log_throttle.emit(
+        logger, "ptm_refresh", 30,
+        "process_target_refresh_failed category=%s error=%s", "collect_failed", "boom",
+        category="collect_failed",
+    )
+    now[0] = 111.0
+    ptm.refresh()
+    messages = [call[0][1] for call in logger.log.call_args_list]
+    assert "log_summary key=%s category=%s suppressed=%s window_s=%s" in messages
+
+
 def test_missing_pid_allow_map_is_throttled_and_lazy():
     logger = MagicMock()
     ptm = ProcessTargetManager(["no_such_proc_xyz"], logger)

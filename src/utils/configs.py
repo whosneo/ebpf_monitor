@@ -114,7 +114,7 @@ class LogConfig(ValidatedConfig):
                     "class": "src.utils.log_handlers.BoundedDailyFileHandler",
                     "formatter": "detailed",
                     "filename": "monitor.log",
-                    "when": "D",
+                    "when": "midnight",
                     "interval": 1,
                     "backupCount": 14,
                     "maxBytes": 52428800,
@@ -161,8 +161,44 @@ class LogConfig(ValidatedConfig):
 
         ConfigValidator.validate_string(config.get("level"), "level",
                                         allowed_values=["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"])
-        ConfigValidator.validate_dict(config.get("formatters"), "formatters")
-        ConfigValidator.validate_dict(config.get("handlers"), "handlers")
+        formatters = config.get("formatters")
+        handlers = config.get("handlers")
+        ConfigValidator.validate_dict(formatters, "formatters")
+        ConfigValidator.validate_dict(handlers, "handlers")
+        if not formatters:
+            raise ValueError("日志 formatters 不能为空")
+        if not handlers:
+            raise ValueError("日志 handlers 不能为空；至少需要 console 或 file")
+        for name, formatter in formatters.items():
+            if not isinstance(formatter, dict):
+                raise ValueError("formatter {} 必须为字典".format(name))
+            if not isinstance(formatter.get("format"), str) or not formatter["format"]:
+                raise ValueError("formatter {} 缺少非空 format".format(name))
+        for name, handler in handlers.items():
+            if not isinstance(handler, dict):
+                raise ValueError("handler {} 必须为字典".format(name))
+            if not isinstance(handler.get("class"), str) or not handler["class"]:
+                raise ValueError("handler {} 缺少 class".format(name))
+            if "formatter" in handler and handler["formatter"] not in formatters:
+                raise ValueError(
+                    "handler {} 引用了不存在的 formatter: {}".format(
+                        name, handler["formatter"])
+                )
+            if "filename" in handler and not isinstance(handler["filename"], str):
+                raise ValueError("handler {} 的 filename 必须为字符串".format(name))
+        loggers = config.get("loggers") or {}
+        ConfigValidator.validate_dict(loggers, "loggers")
+        for name, logger_cfg in loggers.items():
+            if not isinstance(logger_cfg, dict):
+                raise ValueError("logger {} 配置必须为字典".format(name))
+            if "level" in logger_cfg:
+                ConfigValidator.validate_string(
+                    logger_cfg.get("level"), "loggers.{}.level".format(name),
+                    allowed_values=[
+                        "DEBUG", "INFO", "WARNING", "WARN", "ERROR",
+                        "CRITICAL", "FATAL",
+                    ],
+                )
 
         # 创建配置对象
         try:

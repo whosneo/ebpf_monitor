@@ -41,7 +41,7 @@ logging:
       class: src.utils.log_handlers.BoundedDailyFileHandler
       formatter: detailed
       filename: monitor.log
-      when: D
+      when: midnight
       interval: 1
       backupCount: 14
       maxBytes: 52428800          # 单文件 50MiB，超出另存，不覆盖同一天旧块

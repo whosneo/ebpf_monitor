@@ -3,14 +3,35 @@
 
 TimedRotatingFileHandler 的同一天后缀会互相覆盖。单文件超限时改用
 带时间戳的独立后缀，避免把上一块日志删掉。
+
+轮转清理只认两种后缀：
+  monitor.log.YYYY-MM-DD
+  monitor.log.YYYY-MM-DD_HHMMSS.<pid>[.<n>]
+目录里其它以 monitor.log. 开头的文件不能被当成日志删除。
 """
 
 import logging
 import logging.handlers
 import os
+import re
 import sys
 import time
 from pathlib import Path
+
+
+_ROTATED_SUFFIX_RE = re.compile(
+    r"^(?:"
+    r"\d{4}-\d{2}-\d{2}(?:\.\w+)?"
+    r"|"
+    r"\d{4}-\d{2}-\d{2}_\d{6}\.\d+(?:\.\d+)?"
+    r")$"
+)
+
+
+def _is_rotated_name(name, base):
+    if name == base or not name.startswith(base + "."):
+        return False
+    return bool(_ROTATED_SUFFIX_RE.match(name[len(base) + 1:]))
 
 
 class BoundedDailyFileHandler(logging.handlers.TimedRotatingFileHandler):
@@ -20,7 +41,11 @@ class BoundedDailyFileHandler(logging.handlers.TimedRotatingFileHandler):
     文件，不含正在写的 monitor.log。backupCount 限制已轮转文件个数。
     """
 
-    def __init__(self, filename, when="D", interval=1, backupCount=14,
+    # 日志写入/清理失败次数，供 LogManager.get_health() 暴露。
+    io_error_count = 0
+    prune_error_count = 0
+
+    def __init__(self, filename, when="midnight", interval=1, backupCount=14,
                  encoding="utf-8", delay=False, utc=False, atTime=None,
                  maxBytes=0, maxTotalBytes=0):
         self.maxBytes = int(maxBytes or 0)
@@ -30,6 +55,9 @@ class BoundedDailyFileHandler(logging.handlers.TimedRotatingFileHandler):
             filename, when, interval, backupCount,
             encoding=encoding, delay=delay, utc=utc, atTime=atTime,
         )
+        # 上次进程退出后可能留下超过 backupCount/maxTotalBytes 的旧块；
+        # 不能等到下一次 rollover 才清理。
+        self._prune()
 
     def shouldRollover(self, record):
         self._size_rollover = False
@@ -50,6 +78,10 @@ class BoundedDailyFileHandler(logging.handlers.TimedRotatingFileHandler):
             self._size_rollover = True
             return 1
         return 0
+
+    def handleError(self, record):
+        type(self).io_error_count += 1
+        logging.Handler.handleError(self, record)
 
     def doRollover(self):
         if self._size_rollover:
@@ -81,15 +113,18 @@ class BoundedDailyFileHandler(logging.handlers.TimedRotatingFileHandler):
         try:
             names = os.listdir(directory)
         except OSError as error:
+            type(self).prune_error_count += 1
             sys.stderr.write(
                 "log_rotate_list_failed dir={} error={}\n".format(directory, error)
             )
             return found
         for name in names:
-            if name == base or not name.startswith(base + "."):
+            if not _is_rotated_name(name, base):
                 continue
             path = os.path.join(directory, name)
             try:
+                if not os.path.isfile(path):
+                    continue
                 st = os.stat(path)
             except OSError:
                 continue
@@ -104,6 +139,7 @@ class BoundedDailyFileHandler(logging.handlers.TimedRotatingFileHandler):
             try:
                 os.remove(path)
             except OSError as error:
+                type(self).prune_error_count += 1
                 sys.stderr.write(
                     "log_rotate_delete_failed path={} error={}\n".format(path, error)
                 )
@@ -128,7 +164,9 @@ def rotated_log_paths(log_path):
     base = path.name
     found = []
     for name in os.listdir(str(path.parent)):
-        if name == base or not name.startswith(base + "."):
+        if not _is_rotated_name(name, base):
             continue
-        found.append(path.parent / name)
+        candidate = path.parent / name
+        if candidate.is_file():
+            found.append(candidate)
     return found
