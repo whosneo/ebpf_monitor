@@ -333,9 +333,12 @@ def test_prune_ignores_unrelated_prefix_files(tmp_path):
     old.write_text("x" * 80, encoding="utf-8")
     notes = tmp_path / "monitor.log.notes"
     notes.write_text("keep me", encoding="utf-8")
+    dated_notes = tmp_path / "monitor.log.2020-01-01.notes"
+    dated_notes.write_text("keep me too", encoding="utf-8")
     import os
     os.utime(str(old), (1000, 1000))
     os.utime(str(notes), (2000, 2000))
+    os.utime(str(dated_notes), (2000, 2000))
     handler = BoundedDailyFileHandler(
         str(path), when="midnight", backupCount=10, encoding="utf-8",
         maxBytes=0, maxTotalBytes=50,
@@ -343,6 +346,7 @@ def test_prune_ignores_unrelated_prefix_files(tmp_path):
     try:
         assert not old.exists()
         assert notes.exists()
+        assert dated_notes.exists()
     finally:
         handler.close()
 

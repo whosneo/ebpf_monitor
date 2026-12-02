@@ -21,7 +21,7 @@ from pathlib import Path
 
 _ROTATED_SUFFIX_RE = re.compile(
     r"^(?:"
-    r"\d{4}-\d{2}-\d{2}(?:\.\w+)?"
+    r"\d{4}-\d{2}-\d{2}(?:\.(?:gz|bz2|xz|zip))?"
     r"|"
     r"\d{4}-\d{2}-\d{2}_\d{6}\.\d+(?:\.\d+)?"
     r")$"
