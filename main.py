@@ -22,6 +22,7 @@ import time
 
 # 本地模块导入
 from src.utils.application_context import ApplicationContext
+from src.utils.error_taxonomy import STARTUP_FAILED
 
 # 必要目录
 REQUIRED_DIRS = ["src", "src/ebpf", "src/monitors", "src/utils", "config", "logs", "temp", "output"]
@@ -216,55 +217,84 @@ def run_monitoring(args, context, selected_monitors):
         if ebpf_monitor is not None:
             ebpf_monitor.cleanup()
 
-if __name__ == "__main__":
-    """主函数"""
+def _bootstrap_logging():
+    """日志配置不可用时的最后兜底：至少让启动失败出现在 stderr。"""
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s [%(levelname)s] %(name)s %(message)s",
+        stream=sys.stderr,
+    )
+
+def main():
+    """主函数。日志初始化失败或 daemon 化后的未捕获异常都要留下记录。"""
     # 解析命令行参数
     args = parse_arguments()
 
     # 1.初始化应用上下文
-    context = ApplicationContext(args.config)
+    try:
+        context = ApplicationContext(args.config)
+    except Exception as e:
+        _bootstrap_logging()
+        logging.getLogger("ebpf_monitor").exception(
+            "startup_failed category=%s error=%s", STARTUP_FAILED, e
+        )
+        return 1
     logger = context.get_logger()
     logger.info("应用上下文初始化完成")
 
-    # 检查必要目录（基于项目根目录的绝对路径）
-    base_dir = context.config_manager.get_base_dir()
-    for dir_name in REQUIRED_DIRS:
-        dir_path = base_dir / dir_name
-        if not dir_path.exists():
-            logger.error("缺少必要的目录: {}".format(dir_path))
-            sys.exit(1)
+    try:
+        # 检查必要目录（基于项目根目录的绝对路径）
+        base_dir = context.config_manager.get_base_dir()
+        for dir_name in REQUIRED_DIRS:
+            dir_path = base_dir / dir_name
+            if not dir_path.exists():
+                logger.error("缺少必要的目录: {}".format(dir_path))
+                return 1
 
-    # 处理守护进程相关命令
-    handle_daemon_commands(args, context)
+        # 处理守护进程相关命令
+        handle_daemon_commands(args, context)
 
-    # 设置日志级别（如果 verbose）
-    if args.verbose:
-        logger.info("设置日志级别为DEBUG")
-        context.log_manager.set_level(logging.DEBUG)
-        logger.debug("日志级别已设置为DEBUG")
+        # 设置日志级别（如果 verbose）
+        if args.verbose:
+            logger.info("设置日志级别为DEBUG")
+            context.log_manager.set_level(logging.DEBUG)
+            logger.debug("日志级别已设置为DEBUG")
 
-    # 2.检查运行环境
-    checker = context.get_capability_checker()
-    logger.info("系统信息: {}".format(checker.get_system_info()))
-    if not checker.validate_environment():
-        logger.error("环境验证失败")
-        sys.exit(1)
+        # 2.检查运行环境
+        checker = context.get_capability_checker()
+        logger.info("系统信息: {}".format(checker.get_system_info()))
+        if not checker.validate_environment():
+            logger.error("环境验证失败")
+            return 1
 
-    # 3.初始化监控器注册表（预先创建，避免在eBPFMonitor中重复创建）
-    monitor_registry = context.get_monitor_registry()
-    logger.info("监控器注册表初始化完成")
+        # 3.初始化监控器注册表（预先创建，避免在eBPFMonitor中重复创建）
+        monitor_registry = context.get_monitor_registry()
+        logger.info("监控器注册表初始化完成")
 
-    # 处理daemon模式 - 在创建监控器之前进行daemon化
-    if args.daemon:
-        logger.info("启动守护进程模式...")
-        if not context.daemon_manager.daemonize():
-            logger.error("守护进程化失败")
-            sys.exit(1)
-        # daemonize()成功返回意味着当前是子进程，父进程已退出
-        logger.info("守护进程化成功，PID: {}".format(os.getpid()))
+        # 处理daemon模式 - 在创建监控器之前进行daemon化
+        if args.daemon:
+            logger.info("启动守护进程模式...")
+            if not context.daemon_manager.daemonize():
+                logger.error("守护进程化失败")
+                return 1
+            # daemonize()成功返回意味着当前是子进程，父进程已退出
+            logger.info("守护进程化成功，PID: {}".format(os.getpid()))
 
-    # 4.解析并验证监控器选择
-    selected_monitors = validate_selected_monitors(args, monitor_registry, logger)
+        # 4.解析并验证监控器选择
+        selected_monitors = validate_selected_monitors(args, monitor_registry, logger)
 
-    # 5.运行监控
-    run_monitoring(args, context, selected_monitors)
+        # 5.运行监控
+        run_monitoring(args, context, selected_monitors)
+        return 0
+    except SystemExit:
+        raise
+    except Exception as e:
+        logger.error(
+            "startup_failed category=%s error=%s",
+            STARTUP_FAILED, e,
+            exc_info=True,
+        )
+        return 1
+
+if __name__ == "__main__":
+    sys.exit(main())

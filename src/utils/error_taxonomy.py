@@ -9,6 +9,7 @@
 # 配置/输入
 CONFIG_INVALID = "config_invalid"
 CONFIG_MISSING = "config_missing"
+STARTUP_FAILED = "startup_failed"
 USAGE = "usage"
 
 # 运行环境
@@ -53,6 +54,7 @@ OUTPUT_UNWRITABLE = "output_unwritable"
 CATEGORIES = (
     CONFIG_INVALID,
     CONFIG_MISSING,
+    STARTUP_FAILED,
     USAGE,
     ENV_UNAVAILABLE,
     PERMISSION_DENIED,
