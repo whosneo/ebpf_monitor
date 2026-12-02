@@ -69,9 +69,11 @@ class eBPFMonitor:
 
         self.monitors_config = context.config_manager.get_monitors_config()
         self.all_monitors = self.monitor_registry.get_registered_monitors()
-        # 类型修正: selected_monitors 在初始化后保证是 List[str]
-        self.selected_monitors = selected_monitors if selected_monitors else list(
-            self.monitor_registry.get_monitor_names())
+        # 未指定时只启动已有配置节的监控器。experimental 未接入 yaml，不得进默认列表。
+        self.selected_monitors = (
+            list(selected_monitors) if selected_monitors
+            else self._configured_monitor_names()
+        )
         self.monitors = {}
         self.monitor_status = {}
 
@@ -111,6 +113,16 @@ class eBPFMonitor:
             "start_time": time.time(),
             "errors": 0
         }
+
+    def _configured_monitor_names(self):
+        """默认启动列表：注册表里、且配置对象上有同名节的监控器。"""
+        names = []
+        for name in self.monitor_registry.get_monitor_names():
+            if hasattr(self.monitors_config, name):
+                names.append(name)
+            else:
+                self.logger.debug("未配置，不进入默认启动列表: {}".format(name))
+        return names
 
     def _is_shutting_down(self):
         shutdown = getattr(self, "_shutdown", None)

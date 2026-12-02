@@ -388,3 +388,16 @@ def test_health_log_rate_limited_60s():
     mon._maybe_log_health()
     info_calls = [c for c in mon.logger.info.call_args_list if c[0] and "health_snapshot" in str(c[0][0])]
     assert len(info_calls) == 2
+
+def test_default_selection_skips_unconfigured():
+    """未写入配置的 experimental 监控器不得进入默认启动列表。"""
+    mon = eBPFMonitor.__new__(eBPFMonitor)
+    mon.logger = MagicMock()
+    mon.monitor_registry = MagicMock()
+    mon.monitor_registry.get_monitor_names.return_value = ["udp", "cache_miss"]
+
+    class Cfg(object):
+        udp = {"enabled": True}
+
+    mon.monitors_config = Cfg()
+    assert mon._configured_monitor_names() == ["udp"]
