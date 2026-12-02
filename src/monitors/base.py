@@ -394,19 +394,31 @@ class BaseMonitor(ABC):
 
     @require_bpf_loaded
     def stop(self):
-        """停止监控"""
-        if not self.running:
+        """停止监控。
+
+        线程在超时后仍存活时返回 False，且不把 running 标成已停止。
+        调用方不得在此之后销毁 BPF。
+        """
+        if not self.running and not self.is_thread_alive():
             self.logger.warning("[BaseMonitor] {}监控器未运行".format(self.__class__.__name__))
-            return
+            return True
 
         self.logger.info("[BaseMonitor] 正在停止{}监控...".format(self.__class__.__name__))
         self.stop_event.set()
 
-        if self.monitor_thread:
+        if self.monitor_thread and self.monitor_thread.is_alive():
             self.monitor_thread.join(timeout=self.MONITOR_THREAD_TIMEOUT)
+            if self.monitor_thread.is_alive():
+                self.logger.error(
+                    "[BaseMonitor] {}监控线程在 {:.1f}s 内未退出，保留 BPF".format(
+                        self.__class__.__name__, self.MONITOR_THREAD_TIMEOUT
+                    )
+                )
+                return False
 
         self.running = False
         self.logger.info("[BaseMonitor] {}监控器已停止".format(self.__class__.__name__))
+        return True
 
     def _iter_stats_tables(self):
         """
@@ -598,6 +610,12 @@ class BaseMonitor(ABC):
         # 检查是否已清理
         if getattr(self, "_cleaned_up", False):
             self.logger.debug("[BaseMonitor] {} 资源已清理，跳过重复清理".format(self.__class__.__name__))
+            return
+
+        if self.is_thread_alive():
+            self.logger.error(
+                "[BaseMonitor] {} 采集线程仍在运行，拒绝销毁 BPF".format(self.__class__.__name__)
+            )
             return
 
         if self.bpf is not None:

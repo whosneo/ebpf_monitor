@@ -77,8 +77,9 @@ class eBPFMonitor:
 
         self.running = False  # 运行状态
 
-        # 统一状态管理锁
+        # 统一状态管理锁。BPF 编译和线程 join 不得持有这把锁。
         self.state_lock = threading.RLock()
+        self._shutdown = threading.Event()
 
         self.stats = self._get_default_stats()  # 统计信息
 
@@ -110,6 +111,10 @@ class eBPFMonitor:
             "start_time": time.time(),
             "errors": 0
         }
+
+    def _is_shutting_down(self):
+        shutdown = getattr(self, "_shutdown", None)
+        return shutdown is not None and shutdown.is_set()
 
     def _create_monitors(self):
         """创建所有选定的监控器"""
@@ -256,6 +261,8 @@ class eBPFMonitor:
             return True
 
         self.logger.info("正在关闭监控工具...")
+        if getattr(self, "_shutdown", None) is not None:
+            self._shutdown.set()
 
         try:
             self._stop_watchdog()
@@ -278,7 +285,14 @@ class eBPFMonitor:
 
             if is_running:
                 try:
-                    monitor.stop()
+                    stopped = monitor.stop()
+                    if stopped is False:
+                        self.logger.error(
+                            "停止{}监控器失败: 采集线程仍在运行，不注销输出、不销毁 BPF".format(
+                                monitor_type
+                            )
+                        )
+                        continue
                     with self.state_lock:
                         self.monitor_status[monitor_type].running = False
                         self.monitor_status[monitor_type].last_update = time.time()
@@ -331,10 +345,14 @@ class eBPFMonitor:
         """
         单监控器重启：永远经 Factory 新建实例（禁止复用 cleanup 后实例）。
 
-        顺序：先 create+load 新实例；成功后再 stop/cleanup 旧实例并替换。
-        create/load 失败时保留旧实例在 self.monitors（不丢覆盖）。
+        create/load/stop/join 不持有 state_lock（BPF 编译可能数十秒）。
+        create/load 失败时保留旧实例。旧实例停不下来时也不替换，避免销毁仍被线程使用的 BPF。
         run 失败时已换上新实例并保留 key，status.running=False。
         """
+        if self._is_shutting_down():
+            self.logger.warning("restart skipped during shutdown name=%s", name)
+            return False
+
         with self.state_lock:
             if name not in self.all_monitors:
                 self.logger.error("restart_monitor unknown type: {}".format(name))
@@ -345,7 +363,6 @@ class eBPFMonitor:
                 status = MonitorStatus(name)
                 self.monitor_status[name] = status
 
-            # 退避：窗口内超限则 degraded
             now = time.time()
             window = self.watchdog_restart_window_s
             status.restart_timestamps = [
@@ -360,72 +377,105 @@ class eBPFMonitor:
                 return False
 
             old = self.monitors.get(name)
-
             try:
                 cfg = getattr(self.monitors_config, name)
             except AttributeError:
                 status.error = "config missing"
                 status.reason_category = CONFIG_MISSING
-                # 不改 self.monitors：旧实例仍在
                 return False
+            monitor_class = self.all_monitors[name]
 
-            factory = self.context.get_monitor_factory()
-            try:
-                new = factory.create_monitor(self.all_monitors[name], name, cfg)
-            except Exception as e:
+        factory = self.context.get_monitor_factory()
+        try:
+            new = factory.create_monitor(monitor_class, name, cfg)
+        except Exception as e:
+            with self.state_lock:
+                status = self.monitor_status.setdefault(name, MonitorStatus(name))
                 status.error = "create failed: {}".format(e)
                 status.reason_category = RESTART_FAILED
-                self.logger.error("restart create {}: {}".format(name, e))
-                # 旧实例仍在 map 中
-                return False
+            self.logger.error("restart create {}: {}".format(name, e))
+            return False
 
-            if not new.enabled:
-                # 配置变为禁用：停掉旧实例并移除
-                if old is not None:
-                    self._teardown_monitor_instance(name, old)
+        if not new.enabled:
+            if old is not None and self._teardown_monitor_instance(name, old):
+                with self.state_lock:
                     self.monitors.pop(name, None)
+            with self.state_lock:
+                status = self.monitor_status.setdefault(name, MonitorStatus(name))
                 status.loaded = False
                 status.running = False
                 status.error = "disabled"
-                return False
+            return False
 
-            if not new.load_ebpf_program():
+        if self._is_shutting_down():
+            self._cleanup_unused_instance(name, new)
+            return False
+
+        if not new.load_ebpf_program():
+            self._cleanup_unused_instance(name, new)
+            with self.state_lock:
+                status = self.monitor_status.setdefault(name, MonitorStatus(name))
                 status.error = "reload load failed"
                 status.reason_category = MONITOR_LOAD_FAILED
-                # 不替换：清理失败的新实例，旧实例继续服务
-                try:
-                    new.cleanup()
-                except Exception as cleanup_error:
-                    self.logger.error(
-                        "restart cleanup failed name=%s category=%s: %s",
-                        name, CLEANUP_FAILED, cleanup_error,
-                    )
-                status.reason_category = MONITOR_LOAD_FAILED
-                self.logger.error("restart load failed name=%s; keeping previous instance", name)
-                return False
+            self.logger.error("restart load failed name=%s; keeping previous instance", name)
+            return False
 
-            # 新实例已 load 成功（含软等待时 bpf 仍为 None）→ 替换旧实例
-            if old is not None:
-                self._teardown_monitor_instance(name, old)
+        if self._is_shutting_down():
+            self._cleanup_unused_instance(name, new)
+            return False
 
-            self.monitors[name] = new
+        # 先停旧线程再换实例。停不下来就丢掉新实例，旧 BPF 继续被原线程使用。
+        if old is not None and not self._stop_instance(name, old):
+            self._cleanup_unused_instance(name, new)
+            with self.state_lock:
+                status = self.monitor_status.setdefault(name, MonitorStatus(name))
+                status.error = "reload stop failed"
+                status.reason_category = RESTART_FAILED
+            return False
+
+        if old is not None:
             try:
-                self.output_controller.register_monitor(name, new)
-            except Exception as e:
-                self.logger.error("restart register {}: {}".format(name, e))
+                self.output_controller.unregister_monitor(name)
+            except Exception as error:
+                self.logger.debug("restart unregister %s: %s", name, error)
 
-            if not new.run():
+        with self.state_lock:
+            current = self.monitors.get(name)
+            if old is not None and current is not old:
+                abandon = True
+            else:
+                abandon = False
+                self.monitors[name] = new
+                try:
+                    self.output_controller.register_monitor(name, new)
+                except Exception as e:
+                    self.logger.error("restart register {}: {}".format(name, e))
+
+        if abandon:
+            self._cleanup_unused_instance(name, new)
+            return False
+
+        if old is not None:
+            try:
+                old.cleanup()
+            except Exception as e:
+                self.logger.error("restart cleanup {}: {}".format(name, e))
+
+        if not new.run():
+            with self.state_lock:
+                status = self.monitor_status.setdefault(name, MonitorStatus(name))
                 status.error = "reload run failed"
                 status.reason_category = MONITOR_START_FAILED
                 status.loaded = True
                 status.running = False
-                # 新实例保留在 map 中，避免 key 丢失；status 与实例一致
-                self.logger.error(
-                    "restart run failed name=%s; new instance kept (not running)",
-                    name,
-                )
-                return False
+            self.logger.error(
+                "restart run failed name=%s; new instance kept (not running)",
+                name,
+            )
+            return False
 
+        with self.state_lock:
+            status = self.monitor_status.setdefault(name, MonitorStatus(name))
             status.loaded = True
             status.running = True
             status.error = None
@@ -435,19 +485,42 @@ class eBPFMonitor:
             status.restart_timestamps.append(now)
             status.degraded = False
             status.last_error_count_snapshot = getattr(new, "collect_error_count", 0)
-            self.logger.info(
-                "monitor_restart name=%s reason=%s count=%s",
-                name, reason, status.restart_count,
-            )
-            return True
+        self.logger.info(
+            "monitor_restart name=%s reason=%s count=%s",
+            name, reason, status.restart_count,
+        )
+        return True
 
-    def _teardown_monitor_instance(self, name, instance):
-        """停止、注销输出并 cleanup 监控器实例（尽力而为）。"""
+    def _stop_instance(self, name, instance):
+        """停止采集线程。返回 False 表示线程仍存活，调用方不得 cleanup。"""
         try:
-            if instance.is_running():
-                instance.stop()
+            if not instance.is_running():
+                return True
+            result = instance.stop()
         except Exception as e:
             self.logger.error("restart stop {}: {}".format(name, e))
+            return False
+        if result is False:
+            self.logger.error(
+                "restart stop {} left thread alive; skip bpf cleanup".format(name)
+            )
+            return False
+        return True
+
+    def _cleanup_unused_instance(self, name, instance):
+        """清理尚未挂到 self.monitors 上的实例。线程仍在时不销毁 BPF。"""
+        try:
+            instance.cleanup()
+        except Exception as cleanup_error:
+            self.logger.error(
+                "restart cleanup failed name=%s category=%s: %s",
+                name, CLEANUP_FAILED, cleanup_error,
+            )
+
+    def _teardown_monitor_instance(self, name, instance):
+        """停止、注销输出并 cleanup。线程仍存活时返回 False 且不销毁 BPF。"""
+        if not self._stop_instance(name, instance):
+            return False
         try:
             self.output_controller.unregister_monitor(name)
         except Exception as error:
@@ -456,6 +529,7 @@ class eBPFMonitor:
             instance.cleanup()
         except Exception as e:
             self.logger.error("restart cleanup {}: {}".format(name, e))
+        return True
 
     def get_health(self):
         """进程级 + 各监控器健康快照（JSON 可序列化）。
