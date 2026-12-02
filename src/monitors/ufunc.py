@@ -346,7 +346,7 @@ int trace_ufunc_entry_{fid}(struct pt_regs *ctx) {{
             except Exception as e:
                 failures.append((target, e))
         signature = tuple(
-            sorted((target, type(exc).__name__, str(exc))
+            sorted((target, type(exc).__name__)
                    for target, exc in failures)
         )
         if signature != self._last_attach_signature:
