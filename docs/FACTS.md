@@ -25,6 +25,7 @@
 ## 依赖锁定
 
 - `requirements.txt`：Kylin Python 3.7.9 的运行时依赖范围；`bcc` 由系统包提供，不从 PyPI 锁定。
+- BCC 的 Python 绑定只能由系统包提供：Kylin 安装 `bcc`/`python3-bpfcc`，导入模块名是 `bpfcc`。PyPI 上名为 `bcc` 的包是无关的 N-dim BCC lattice 项目，不提供 BPF；PyPI 也没有 `bpfcc`。禁止用 `pip install bcc` 代替系统包。
 - `requirements-dev.txt`：Kylin Python 3.7.9 的测试依赖。
 - `requirements-kylin-py37.lock`：在 Kylin Python 3.7.9 上实际验证过的运行时/测试精确版本。
 - `analysis/requirements.txt`：分析工具依赖范围；`analysis/requirements-kylin-py37.lock` 是 Kylin 验证过的精确版本。
