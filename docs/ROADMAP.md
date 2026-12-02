@@ -22,7 +22,8 @@
 - Watchdog：死线程 / stale success / error delta + 重启退避。
 - `get_health()` + 日志；**无**内置 Prometheus HTTP exporter（文档不再宣称端口 9200 已实现）。
 - CSV retention（可配置）；输出缓冲 drop 计数。
-- `config/monitor_config.trading_server.yaml` 减负 profile（不改主 yaml 重监控默认）。
+- 主配置默认只启用 udp、process_trade（占位进程名，内核 PID 过滤）。无 PID 过滤的系统级探针和仅用户态过滤的 shm 默认关闭。
+- `config/monitor_config.trading_server.yaml` 在此基础上额外启用 shm，日志为 production/INFO。
 
 **输出**：控制台 / CSV / 声明式 PROMETHEUS_CONFIG 提取辅助（无 HTTP 服务）。
 
@@ -57,7 +58,7 @@
 ## 已知限制与说明
 
 - udp `target_ports`、nic `target_interfaces`：C key 无对应字段，配置非空仅 WARNING。
-- 主配置 `process_trade` 空 zmb+zme = 全进程（开发语义）；交易机请用 trading_server profile 非空列表。
+- `process_trade` / `udp` 空进程列表 = 全部允许，且不启用内核 PID 过滤。主配置与 trading profile 都写了非空占位 comm，部署时改成真实进程名。
 - 任何偏离本 ROADMAP 的工作，必须先更新本文档或新增 ADR。
 
 **维护规则**：本文件是活文档。每次完成一项工作后，必须更新“当前真实状态”和相应目标的完成情况。

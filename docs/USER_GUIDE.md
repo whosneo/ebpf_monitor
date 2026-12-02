@@ -16,7 +16,7 @@
 # 推荐使用项目 venv
 source .venv/bin/activate
 
-# 默认运行 config/monitor_config.yaml 中 enabled 的监控器
+# 默认只跑 yaml 里 enabled 的监控器（udp、process_trade；进程名是占位）
 sudo python main.py
 
 # 只跑特定监控器
@@ -94,7 +94,7 @@ monitors:
 sudo python main.py -c config/monitor_config.trading_server.yaml
 ```
 
-- 减负：默认关闭多数系统级重监控器，启用 udp/shm/process_trade。
+- 主配置默认启用 udp、process_trade（内核 PID 过滤，占位进程名）。本 profile 额外启用 shm，并使用 production 日志级别。
 - `process_trade` 的 `zmb_processes` / `zme_processes` 在 trading profile 中为**非空**占位；请改为真实 comm。
 - 主配置中二者皆空 = 监控全部进程（全机 `raw_syscalls`，开销大）。
 

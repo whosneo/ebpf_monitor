@@ -1,6 +1,7 @@
-# 交易服务器减负配置 profile（不修改主 monitor_config.yaml 重监控默认）
+# 交易服务器 profile。主配置默认已关闭无 PID 过滤的系统级探针。
 # 使用: python main.py -c config/monitor_config.trading_server.yaml
 #
+# 与主配置的差别：本文件额外启用 shm（仅用户态 comm 过滤），日志为 production/INFO。
 # 警告: process_trade 空 zmb+zme 会在全机 raw_syscalls 上记账；本 profile 要求非空列表。
 
 app:

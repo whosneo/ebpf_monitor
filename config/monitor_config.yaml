@@ -1,4 +1,9 @@
 # 性能监控工具配置
+#
+# 默认启用集只包含带内核 PID 过滤的监控器（udp、process_trade）。
+# 无 PID 过滤的系统级探针（exec/open/bio/syscall/kfunc/interrupt/page_fault/context_switch）
+# 以及仅用户态过滤的 shm 默认关闭。需要时把对应 enabled 改为 true，或用 -m 显式选择。
+# udp / process_trade 的进程名是占位，部署时改成真实 comm（内核最多 15 字符）。
 app:
   name: ebpf_monitor
   version: 1.0.0
@@ -7,7 +12,7 @@ app:
   email: bwyu@czce.com.cn
   url: https://github.com/whosneo/ebpf_monitor
   environment: development
-  debug: true
+  debug: false
   watchdog_enabled: true
   watchdog_interval: 10
   watchdog_stale_intervals: 5
@@ -18,7 +23,7 @@ app:
 # 日志配置
 logging:
   version: 1
-  level: DEBUG                    # DEBUG, INFO, WARNING, ERROR
+  level: INFO                     # DEBUG, INFO, WARNING, ERROR
   formatters:
     detailed:
       format: "%(asctime)s [%(levelname)s] %(name)s:%(lineno)d %(message)s"
@@ -56,23 +61,23 @@ output:
 monitors:
   # 进程执行监控
   exec:
-    enabled: true
+    enabled: false
 
   open:
-    enabled: true
+    enabled: false
     interval: 2                # 统计周期（秒）
     min_count: 1               # 最小访问次数过滤
     show_errors_only: false    # 只显示有错误的操作
 
   # BIO监控（Block IO）
   bio:
-    enabled: true
+    enabled: false
     interval: 2                    # 统计周期（秒）
     min_latency_us: 0              # 最小延迟过滤（微秒，0表示不过滤）
 
   # 系统调用监控
   syscall:
-    enabled: true
+    enabled: false
     interval: 2              # 统计周期（秒）
     monitor_categories:
       file_io: true          # 文件IO系统调用
@@ -86,24 +91,24 @@ monitors:
 
   # 内核函数监控（kfunc / kprobe）
   kfunc:
-    enabled: true
+    enabled: false
     interval: 2
     patterns: [ "vfs_read", "vfs_write" ]
     probe_limit: 10
 
   # 中断监控
   interrupt:
-    enabled: true
+    enabled: false
     interval: 2
 
   # 内存监控
   page_fault:
-    enabled: true
+    enabled: false
     interval: 2                # 统计周期（秒）
 
   # 上下文切换监控
   context_switch:
-    enabled: true
+    enabled: false
     interval: 2              # 统计周期（秒）
     min_switches: 10         # 最小切换次数过滤
 
@@ -111,13 +116,13 @@ monitors:
   udp:
     enabled: true
     interval: 2              # 统计周期（秒）
-    target_ports: []         # 监控的端口列表（空=监控所有）
-    target_processes: []     # 监控的进程列表（空=监控所有）
+    target_ports: []         # 未实现内核过滤；非空只打 WARNING
+    target_processes: ["zmb", "zme"]  # 占位 comm；空列表=全部且不启用内核 PID 过滤
     min_packet_size: 0       # 最小报文大小过滤（字节）
 
   # 共享内存通信监控
   shm:
-    enabled: true
+    enabled: false          # 仅用户态 comm 过滤，内核仍全量探测；默认关闭
     interval: 2              # 统计周期（秒）
     target_shmids: []        # 监控的shmid列表（空=监控所有）
     target_processes: []     # 监控的进程列表（空=监控所有）
@@ -128,8 +133,8 @@ monitors:
   process_trade:
     enabled: true
     interval: 2              # 统计周期（秒）
-    zmb_processes: []        # ZMB进程名列表
-    zme_processes: []        # ZME进程名列表
+    zmb_processes: ["zmb"]   # 占位 comm；空列表=全机 raw_syscalls
+    zme_processes: ["zme"]   # 部署时改为真实进程名
     monitor_syscalls: true   # 监控系统调用
     monitor_ipc: true        # 监控IPC通信
 

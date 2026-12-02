@@ -10,7 +10,7 @@
 
 ## 当前真实状态
 
-- **监控器**：见 `docs/contracts/monitors.md`（13 active + 7 experimental，含 ufunc、ProcessTargetManager、watchdog/CSV retention）。nic 已实现但默认禁用，见上。
+- **监控器**：见 `docs/contracts/monitors.md`（13 active + 7 experimental，含 ufunc、ProcessTargetManager、watchdog/CSV retention）。默认配置只启用 udp、process_trade（占位进程名）；无 PID 过滤的系统级探针默认关闭。nic / ufunc / shm 默认禁用。
 - **输出**：单监控器支持控制台+CSV；多监控器以 CSV 为主。`PROMETHEUS_CONFIG` 声明式指标提取辅助；**无内置 Prometheus HTTP exporter**（勿依赖 9200 端口 unless 自行接入）。Grafana/alert 配置文件在 `config/` 供外部接入。
 - **架构**：依赖注入（ApplicationContext），监控器通过 @register_monitor 自动注册，声明式 CONFIG_SCHEMA + CSV/CONSOLE/PROMETHEUS_CONFIG。
 - **硬约束**：目标环境固定为 Kylin V10 SP3 / Python 3.7.9 / 内核 4.19.90 / x86_64；使用 BCC + kprobe/tracepoint（ufunc 为 BCC uprobe）；不迁移 CO-RE。
