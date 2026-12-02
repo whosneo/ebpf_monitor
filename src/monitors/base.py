@@ -20,7 +20,7 @@ from enum import Enum
 from pathlib import Path
 
 # 第三方库导入
-from bcc import BPF
+from bpfcc import BPF
 
 # 本地模块导入
 from ..utils.config_validator import ConfigValidator

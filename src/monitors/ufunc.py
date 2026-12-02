@@ -74,7 +74,7 @@ class UfuncMonitor(BaseMonitor):
         """检查 BCC 是否具备 uprobe API；不可用时记状态，load 软失败。"""
         self._uprobe_available = True
         try:
-            from bcc import BPF as _BPF  # noqa: F401
+            from bpfcc import BPF as _BPF  # noqa: F401
             # 测试用 MockBPF 与真实 BCC 均应提供 attach_uprobe
             if not hasattr(_BPF, "attach_uprobe") and not callable(
                 getattr(_BPF, "__init__", None)

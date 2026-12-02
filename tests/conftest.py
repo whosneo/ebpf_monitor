@@ -3,7 +3,7 @@
 Pytest fixtures for eBPF monitor tests.
 
 Provides:
-- Mocked bcc.BPF with kprobe/tracepoint/uprobe attach
+- Mocked bpfcc.BPF with kprobe/tracepoint/uprobe attach
 - MonitorContext mock
 - ApplicationContext mock
 - Sample configs
@@ -55,7 +55,7 @@ class MockTable:
     def items(self):
         return list(self._data.items())
 
-# 在会拉取真实 bcc 的 import 之前注入 Mock
+# 在会拉取真实 bpfcc 的 import 之前注入 Mock
 class MockBPF:
     last_cflags = None
     last_text = None
@@ -101,24 +101,24 @@ class MockBPF:
     def attach_uretprobe(self, *a, **k):
         self._uretprobes.append((a, k))
 
-# 在 src 导入前把 mock bcc 注入 sys.modules。
+# 在 src 导入前把 mock bpfcc 注入 sys.modules。
 # 防止双重加载（pytest 以 "conftest" 加载；测试也可能
-# "import tests.conftest"），保证 BaseMonitor 的 `from bcc import BPF`
+# "import tests.conftest"），保证 BaseMonitor 的 `from bpfcc import BPF`
 # 与测试断言使用同一 MockBPF 类。
-def _install_bcc_mock():
-    existing = sys.modules.get("bcc")
+def _install_bpfcc_mock():
+    existing = sys.modules.get("bpfcc")
     if existing is not None and getattr(existing, "BPF", None) is not None:
         # 复用已安装的 mock 类
         return getattr(existing, "BPF")
-    mock_bcc = types.ModuleType("bcc")
-    mock_bcc.BPF = MockBPF
-    mock_bcc.syscall = types.SimpleNamespace(
+    mock_bpfcc = types.ModuleType("bpfcc")
+    mock_bpfcc.BPF = MockBPF
+    mock_bpfcc.syscall = types.SimpleNamespace(
         syscall_name=lambda nr: "syscall_{}".format(nr)
     )
-    sys.modules["bcc"] = mock_bcc
+    sys.modules["bpfcc"] = mock_bpfcc
     return MockBPF
 
-_ActiveMockBPF = _install_bcc_mock()
+_ActiveMockBPF = _install_bpfcc_mock()
 # 双重加载后，测试若再 import MockBPF，与已安装类对齐
 if _ActiveMockBPF is not MockBPF:
     # 优先使用首次安装的类（共享 last_cflags / instances）

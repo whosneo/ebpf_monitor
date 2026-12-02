@@ -11,7 +11,7 @@
 | `permission_denied` | 非 root 且无 CAP_SYS_ADMIN | 环境不可用，退出 3 |
 | `kernel_unsupported` | 内核低于 Kylin 目标 4.19 | 环境不可用，退出 3 |
 | `headers_missing` | 缺内核头文件 | 环境不可用，退出 3 |
-| `bcc_import_failed` | 无法 import bcc | 环境不可用，退出 3 |
+| `bcc_import_failed` | 无法 import bpfcc | 环境不可用，退出 3 |
 | `tracefs_missing` / `kallsyms_unreadable` | tracefs/kallsyms 不可用 | 环境不可用，退出 3 |
 | `hardware_unavailable` | 目标网卡/硬件不存在 | 环境不可用，退出 3 |
 | `probe_attach_failed` | kprobe/tracepoint/uprobe attach 失败 | 监控器失败；ufunc/nic 可按已声明能力软失败 |

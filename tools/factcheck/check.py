@@ -41,7 +41,7 @@ FACT_ROWS = (
     "vermin",
 )
 REQUIRED_PACKAGES = {
-    "requirements.txt": ("PyYAML", "psutil", "bcc"),
+    "requirements.txt": ("PyYAML", "psutil"),
     "requirements-dev.txt": ("PyYAML", "psutil", "pytest"),
     "requirements-lint.txt": ("ruff", "vermin"),
     "analysis/requirements.txt": ("pandas", "numpy", "matplotlib", "seaborn"),

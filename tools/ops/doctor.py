@@ -196,12 +196,12 @@ def run(root=None, config_path=None):
     else:
         report.add("kernel_headers", STATUS_OK, "headers_ok", str(headers))
 
-    rc, _out, err = run_capture([sys.executable, "-c", "import bcc"])
+    rc, _out, err = run_capture([sys.executable, "-c", "import bpfcc"])
     if rc != 0:
-        report.add("bcc", STATUS_UNAVAILABLE, "bcc_import_failed",
-                   (err.strip().splitlines() or ["import bcc 失败"])[-1])
+        report.add("bpfcc", STATUS_UNAVAILABLE, "bcc_import_failed",
+                   (err.strip().splitlines() or ["import bpfcc 失败"])[-1])
     else:
-        report.add("bcc", STATUS_OK, "bcc_ok", "import bcc 成功")
+        report.add("bpfcc", STATUS_OK, "bcc_ok", "import bpfcc 成功")
 
     tracefs = [Path("/sys/kernel/debug/tracing"), Path("/sys/kernel/tracing")]
     if not any(_is_dir(path) for path in tracefs):

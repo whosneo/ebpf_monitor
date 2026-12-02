@@ -17,7 +17,7 @@
 from enum import Enum
 
 # 第三方库导入
-from bcc import syscall
+from bpfcc import syscall
 
 # 本地模块导入
 from .base import BaseMonitor
