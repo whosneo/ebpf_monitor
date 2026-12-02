@@ -31,6 +31,7 @@ from ..utils.error_taxonomy import (
     CLEANUP_FAILED,
     COLLECT_FAILED,
     MAP_LOOKUP_FAILED,
+    MAP_MISSING,
     MONITOR_LOAD_FAILED,
     MONITOR_START_FAILED,
     STATE_DEGRADED,
@@ -496,13 +497,21 @@ class BaseMonitor(ABC):
             except Exception as e:
                 self.map_lookup_fail_count += 1
                 self.collect_error_count += 1
+                if isinstance(e, KeyError):
+                    category = MAP_MISSING
+                    event = "map_missing"
+                    msg = "map_missing category=%s map=%s error=%s"
+                else:
+                    category = MAP_LOOKUP_FAILED
+                    event = "map_lookup_failed"
+                    msg = "map_lookup_failed category=%s map=%s error=%s"
                 self._log_throttle.emit(
                     self.logger,
-                    "map_lookup_failed:{}".format(map_name),
+                    "{}:{}".format(event, map_name),
                     logging.ERROR,
-                    "map_lookup_failed category=%s map=%s error=%s",
-                    MAP_LOOKUP_FAILED, map_name, e,
-                    category=MAP_LOOKUP_FAILED,
+                    msg,
+                    category, map_name, e,
+                    category=category,
                     exc_info=True,
                 )
                 continue

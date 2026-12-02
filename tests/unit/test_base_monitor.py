@@ -286,6 +286,17 @@ class TestMultiTableCollect:
         assert messages.count("map_lookup_failed category=%s map=%s error=%s") == 2
 
 
+def test_missing_map_uses_map_missing_category(monitor_context, sample_config):
+    m = DummyTestMonitor(monitor_context, sample_config)
+    m.bpf = MagicMock()
+    m.bpf.get_table.side_effect = KeyError("missing map")
+    m._collect_and_output()
+    args, kwargs = monitor_context.logger.log.call_args
+    assert args[1] == "map_missing category=%s map=%s error=%s"
+    assert args[2] == "map_missing"
+    assert kwargs.get("exc_info") is True
+
+
 def test_stat_filter_failure_counted_and_stack(monitor_context, sample_config):
     m = DummyTestMonitor(monitor_context, sample_config)
 

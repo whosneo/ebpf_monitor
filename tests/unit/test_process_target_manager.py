@@ -109,3 +109,18 @@ def test_missing_pid_allow_map_is_throttled_and_lazy():
     assert map_logs[0][1].get("exc_info") is True
     # 参数在调用时绑定，但格式串本身不被 .format 提前展开
     assert "%s" in map_logs[0][0][1]
+
+
+def test_missing_pid_allow_map_uses_map_missing_category():
+    logger = MagicMock()
+    ptm = ProcessTargetManager(["no_such_proc_xyz"], logger)
+    ptm._pids = {10}
+    ptm._last_refresh = 1e18
+    bpf = MagicMock()
+    bpf.get_table.side_effect = KeyError("pid_allow")
+    ptm.sync_pid_allow_map(bpf, "pid_allow")
+    args, kwargs = logger.log.call_args
+    assert args[0] == 40
+    assert args[1] == "map_missing category=%s map=%s error=%s"
+    assert args[2] == "map_missing"
+    assert kwargs.get("exc_info") is True

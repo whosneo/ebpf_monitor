@@ -10,7 +10,7 @@ import logging
 import os
 import time
 
-from .error_taxonomy import COLLECT_FAILED, MAP_LOOKUP_FAILED
+from .error_taxonomy import COLLECT_FAILED, MAP_LOOKUP_FAILED, MAP_MISSING
 from .log_throttle import LogThrottle
 
 
@@ -141,13 +141,21 @@ class ProcessTargetManager:
         try:
             table = bpf.get_table(map_name)
         except Exception as e:
+            if isinstance(e, KeyError):
+                category = MAP_MISSING
+                event = "map_missing"
+                msg = "map_missing category=%s map=%s error=%s"
+            else:
+                category = MAP_LOOKUP_FAILED
+                event = "map_lookup_failed"
+                msg = "map_lookup_failed category=%s map=%s error=%s"
             self._log_throttle.emit(
                 self.logger,
-                "pid_allow_map:{}".format(map_name),
+                "{}:{}".format(event, map_name),
                 logging.ERROR,
-                "map_lookup_failed category=%s map=%s error=%s",
-                MAP_LOOKUP_FAILED, map_name, e,
-                category=MAP_LOOKUP_FAILED,
+                msg,
+                category, map_name, e,
+                category=category,
                 exc_info=True,
             )
             return
