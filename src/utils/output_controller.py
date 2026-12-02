@@ -11,6 +11,7 @@ CSV文件管理和控制台输出委托给CsvWriter和ConsoleWriter。
 """
 
 # 标准库导入
+import logging
 import threading
 import time
 from collections import defaultdict, deque
@@ -21,6 +22,8 @@ from pathlib import Path
 # 本地模块导入
 from .csv_writer import CsvWriter
 from .console_writer import ConsoleWriter
+from .error_taxonomy import OUTPUT_DROPPED, OUTPUT_IO_FAILED
+from .log_throttle import LogThrottle, exc_info_tuple
 
 class OutputMode(Enum):
     """输出模式"""
@@ -71,6 +74,8 @@ class OutputController:
         # 缓冲区和批处理相关
         self.data_buffer = defaultdict(lambda: deque(maxlen=self.buffer_size))
         self.output_drop_count = defaultdict(int)
+        self.output_error_count = defaultdict(int)
+        self._log_throttle = LogThrottle(60.0)
 
         # 初始化子组件
         self.csv_writer = CsvWriter(
@@ -86,7 +91,15 @@ class OutputController:
         try:
             self.csv_writer.apply_retention(force=True)
         except Exception as e:
-            self.logger.error("initial CSV retention failed: {}".format(e))
+            self._log_throttle.emit(
+                self.logger,
+                "csv_retention_failed",
+                logging.ERROR,
+                "output_io_failed category=%s operation=retention error=%s",
+                OUTPUT_IO_FAILED, e,
+                category=OUTPUT_IO_FAILED,
+                exc_info=True,
+            )
 
         self.logger.debug("输出控制器初始化完成")
 
@@ -176,16 +189,38 @@ class OutputController:
             return
 
         try:
+            dropped = False
             # 使用buffer_lock保护对defaultdict的访问
             # 虽然deque.append()本身是线程安全的，但defaultdict的key创建不是
             with self.buffer_lock:
                 buf = self.data_buffer[monitor_type]
                 if self.buffer_size > 0 and len(buf) >= self.buffer_size:
                     self.output_drop_count[monitor_type] += 1
+                    dropped = True
                 buf.append(data)
+            throttle = getattr(self, "_log_throttle", None)
+            if dropped and throttle is not None:
+                throttle.emit(
+                    self.logger,
+                    "output_dropped:{}".format(monitor_type),
+                    logging.WARNING,
+                    "output_dropped category=%s monitor=%s total=%s",
+                    OUTPUT_DROPPED, monitor_type,
+                    self.output_drop_count[monitor_type],
+                    category=OUTPUT_DROPPED,
+                )
 
         except Exception as e:
-            self.logger.error("处理eBPF数据失败 {}: {}".format(monitor_type, e))
+            self.output_error_count[monitor_type] += 1
+            self._log_throttle.emit(
+                self.logger,
+                "output_buffer_failed:{}".format(monitor_type),
+                logging.ERROR,
+                "output_io_failed category=%s monitor=%s operation=buffer error=%s",
+                OUTPUT_IO_FAILED, monitor_type, e,
+                category=OUTPUT_IO_FAILED,
+                exc_info=True,
+            )
 
     def stop(self):
         """停止输出控制器"""
@@ -210,13 +245,30 @@ class OutputController:
                 try:
                     self._process_buffer(monitor_type)
                 except Exception as e:
-                    self.logger.error("处理缓冲区数据失败 {}: {}".format(monitor_type, e))
+                    self.output_error_count[monitor_type] += 1
+                    self._log_throttle.emit(
+                        self.logger,
+                        "output_stop_failed:{}".format(monitor_type),
+                        logging.ERROR,
+                        "output_io_failed category=%s monitor=%s operation=stop error=%s",
+                        OUTPUT_IO_FAILED, monitor_type, e,
+                        category=OUTPUT_IO_FAILED,
+                        exc_info=True,
+                    )
 
             # 刷新并关闭所有文件
             try:
-                self.csv_writer.flush_all()
+                self._add_output_failures(self.csv_writer.flush_all())
             except Exception as e:
-                self.logger.error("刷新文件失败: {}".format(e))
+                self._log_throttle.emit(
+                    self.logger,
+                    "csv_flush_failed",
+                    logging.ERROR,
+                    "output_io_failed category=%s operation=flush_all error=%s",
+                    OUTPUT_IO_FAILED, e,
+                    category=OUTPUT_IO_FAILED,
+                    exc_info=True,
+                )
 
         finally:
             # 确保所有文件都被关闭，即使前面步骤出错
@@ -239,16 +291,34 @@ class OutputController:
 
                 # 定期刷新
                 if current_time - last_flush_time >= self.flush_interval:
-                    self.csv_writer.flush_all()
+                    self._add_output_failures(self.csv_writer.flush_all())
                     last_flush_time = current_time
                     try:
                         self.csv_writer.apply_retention(force=False)
                     except Exception as e:
-                        self.logger.error("CSV retention error: {}".format(e))
+                        self.output_error_count["__output__"] += 1
+                        self._log_throttle.emit(
+                            self.logger,
+                            "csv_retention_failed",
+                            logging.ERROR,
+                            "output_io_failed category=%s operation=retention error=%s",
+                            OUTPUT_IO_FAILED, e,
+                            category=OUTPUT_IO_FAILED,
+                            exc_info=True,
+                        )
 
                 time.sleep(self.output_thread_sleep)  # 短暂休眠
             except Exception as e:
-                self.logger.error("输出处理错误: {}".format(e))
+                self.output_error_count["__output__"] += 1
+                self._log_throttle.emit(
+                    self.logger,
+                    "output_loop_failed",
+                    logging.ERROR,
+                    "output_io_failed category=%s operation=loop error=%s",
+                    OUTPUT_IO_FAILED, e,
+                    category=OUTPUT_IO_FAILED,
+                    exc_info=True,
+                )
                 time.sleep(1)
 
     def _process_buffer(self, monitor_type):
@@ -286,10 +356,11 @@ class OutputController:
 
     def _process_data_batch(self, monitor_type, data):
         """批量处理事件 - 减少I/O系统调用次数"""
+        failures = 0
         try:
             # 批量CSV写入（委托给CsvWriter）
             if self.csv_writer.has_writer(monitor_type):
-                self.csv_writer.write_batch(
+                failures += self.csv_writer.write_batch(
                     monitor_type, data, self.monitors, self.large_batch_threshold
                 )
 
@@ -298,7 +369,23 @@ class OutputController:
                 self.console_writer.write_batch(monitor_type, data, self.monitors)
 
         except Exception as e:
-            self.logger.error("批处理事件失败 {}: {}".format(monitor_type, e))
+            failures += 1
+            self._log_throttle.emit(
+                self.logger,
+                "output_batch_failed:{}".format(monitor_type),
+                logging.ERROR,
+                "output_io_failed category=%s monitor=%s operation=batch error=%s",
+                OUTPUT_IO_FAILED, monitor_type, e,
+                category=OUTPUT_IO_FAILED,
+                exc_info=True,
+            )
+        if failures:
+            self.output_error_count[monitor_type] += failures
+
+    def _add_output_failures(self, failures):
+        """把 CsvWriter.flush_all() 的失败计数并入健康快照。"""
+        for monitor_type, count in (failures or {}).items():
+            self.output_error_count[monitor_type] += int(count or 0)
 
     def cleanup(self):
         """清理资源（幂等操作）"""

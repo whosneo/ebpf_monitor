@@ -7,11 +7,15 @@ CSV写入器
 """
 
 import csv
+import logging
 import os
 import time
 
 from pathlib import Path
 from typing import TYPE_CHECKING
+
+from .error_taxonomy import OUTPUT_IO_FAILED
+from .log_throttle import LogThrottle, exc_info_tuple
 
 if TYPE_CHECKING:
     pass
@@ -83,6 +87,8 @@ class CsvWriter:
         self.csv_files = {}
         self.csv_writers = {}
         self._last_retention_ts = 0.0
+        # CSV 每行/刷盘失败可能每 0.1s 发生一次；与采集错误共用 60s 窗口。
+        self._log_throttle = LogThrottle(60.0)
 
     def setup_file(self, monitor_type, monitor):
         """
@@ -162,30 +168,64 @@ class CsvWriter:
             large_batch_threshold: 大批次阈值，超过时立即刷盘
         """
         if monitor_type not in self.csv_writers:
-            return
+            return 0
 
         writer = self.csv_writers[monitor_type]
+        failures = 0
+        last_error = None
         for data_item in data:
             try:
                 row_data = monitors[monitor_type].format_for_csv(data_item)
                 writer.writerow(row_data)
             except Exception as e:
-                self.logger.error("CSV写入失败 {}: {}".format(monitor_type, e))
+                failures += 1
+                last_error = e
+        if failures:
+            self._log_throttle.emit(
+                self.logger,
+                "csv_write_failed:{}".format(monitor_type),
+                logging.ERROR,
+                "output_io_failed category=%s monitor=%s rows_failed=%s error=%s",
+                OUTPUT_IO_FAILED, monitor_type, failures, last_error,
+                category=OUTPUT_IO_FAILED,
+                exc_info=exc_info_tuple(last_error),
+            )
 
         # 大批次立即刷盘
         if len(data) >= large_batch_threshold:
             try:
                 self.csv_files[monitor_type].flush()
             except Exception as e:
-                self.logger.error("CSV刷盘失败 {}: {}".format(monitor_type, e))
+                failures += 1
+                self._log_throttle.emit(
+                    self.logger,
+                    "csv_flush_failed:{}".format(monitor_type),
+                    logging.ERROR,
+                    "output_io_failed category=%s monitor=%s operation=flush error=%s",
+                    OUTPUT_IO_FAILED, monitor_type, e,
+                    category=OUTPUT_IO_FAILED,
+                    exc_info=True,
+                )
+        return failures
 
     def flush_all(self):
-        """刷新所有CSV文件"""
+        """刷新所有CSV文件，返回 {monitor_type: failures}。"""
+        failures = {}
         for monitor_type, csv_file in self.csv_files.items():
             try:
                 csv_file.flush()
             except Exception as e:
-                self.logger.error("刷新文件失败 {}: {}".format(monitor_type, e))
+                failures[monitor_type] = failures.get(monitor_type, 0) + 1
+                self._log_throttle.emit(
+                    self.logger,
+                    "csv_flush_failed:{}".format(monitor_type),
+                    logging.ERROR,
+                    "output_io_failed category=%s monitor=%s operation=flush error=%s",
+                    OUTPUT_IO_FAILED, monitor_type, e,
+                    category=OUTPUT_IO_FAILED,
+                    exc_info=True,
+                )
+        return failures
 
     def has_writer(self, monitor_type):
         """检查是否有指定监控器的writer"""
