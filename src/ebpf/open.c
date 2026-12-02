@@ -29,7 +29,7 @@
  * - 使用原子操作(__sync_fetch_and_add)保证并发安全
  * - min/max 使用简单比较（非原子），避免 CAS 竞争
  * - Kylin 4.19；使用 lookup+update 模式
- * - Hash Map大小：open_stats=10240, open_entry_times=1024
+ * - Hash Map大小：open_stats=10240；open_entry_times 为 LRU 10240
  * 
  * 目标内核：Kylin 4.19
  * 用户空间字符串读取：使用 bpf_probe_read
@@ -79,7 +79,8 @@ struct open_entry_info_t {
 
 /* BPF映射 */
 BPF_HASH(open_stats, struct open_stats_key_t, struct open_stats_value_t, 10240);  // 文件打开统计
-BPF_HASH(open_entry_times, u64, struct open_entry_info_t, 1024);                  // 临时存储（pid_tgid -> 入口信息）
+/* 在途 open：LRU + 10240。旧的 1024 hash 满后新入口静默失败，延迟样本消失。 */
+BPF_TABLE("lru_hash", u64, struct open_entry_info_t, open_entry_times, 10240);
 BPF_PERCPU_ARRAY(open_key_heap, struct open_stats_key_t, 1);                      // Per-CPU临时Key存储（避免栈溢出）
 
 /* 辅助函数：安全读取用户空间字符串
@@ -112,39 +113,29 @@ static inline void update_open_stats(
     u64 latency_ns,
     bool is_error
 ) {
-    // 查找或初始化统计（Kylin 4.19，使用 lookup+update 模式）
+    /* insert 是 BPF_NOEXIST。不能用 update 写入 count=1，否则并发 miss 会把已累加的桶打回 1。 */
     struct open_stats_value_t *value = open_stats.lookup(key);
     if (!value) {
-        // 不存在，创建新条目
-        struct open_stats_value_t new_val = {};
-        new_val.count = 1;
-        new_val.error_count = is_error ? 1 : 0;
-        new_val.total_latency_ns = latency_ns;
-        new_val.min_latency_ns = latency_ns;
-        new_val.max_latency_ns = latency_ns;
-        new_val.flags_summary = flags;
-        open_stats.update(key, &new_val);
-    } else {
-        // 已存在，原子更新计数和累加值
-        __sync_fetch_and_add(&value->count, 1);
-        if (is_error) {
-            __sync_fetch_and_add(&value->error_count, 1);
-        }
-        __sync_fetch_and_add(&value->total_latency_ns, latency_ns);
-        
-        // 更新min（简单比较，在并发时可能不完全准确，但足够接近）
-        if (latency_ns < value->min_latency_ns) {
-            value->min_latency_ns = latency_ns;
-        }
-        
-        // 更新max（简单比较，在并发时可能不完全准确，但足够接近）
-        if (latency_ns > value->max_latency_ns) {
-            value->max_latency_ns = latency_ns;
-        }
-        
-        // 位或运算汇总flags
-        value->flags_summary |= flags;
+        struct open_stats_value_t zero = {};
+        open_stats.insert(key, &zero);
+        value = open_stats.lookup(key);
+        if (!value)
+            return;
     }
+    __sync_fetch_and_add(&value->count, 1);
+    if (is_error) {
+        __sync_fetch_and_add(&value->error_count, 1);
+    }
+    __sync_fetch_and_add(&value->total_latency_ns, latency_ns);
+
+    /* min/max 仍是普通赋值：4.19 上 CAS 循环容易顶满指令限制，极值在并发下可能略偏。 */
+    if (value->min_latency_ns == 0 || latency_ns < value->min_latency_ns) {
+        value->min_latency_ns = latency_ns;
+    }
+    if (latency_ns > value->max_latency_ns) {
+        value->max_latency_ns = latency_ns;
+    }
+    value->flags_summary |= flags;
 }
 
 // # cat /sys/kernel/debug/tracing/events/syscalls/sys_enter_open/format

@@ -29,7 +29,7 @@ struct ufunc_entry_key_t {
 };
 
 BPF_HASH(ufunc_stats, struct ufunc_stats_key_t, struct ufunc_stats_value_t, 10240);
-BPF_HASH(ufunc_entry, struct ufunc_entry_key_t, u64, 10240);
+BPF_TABLE("lru_hash", struct ufunc_entry_key_t, u64, ufunc_entry, 10240);
 
 /* 可选 PID 白名单 */
 BPF_HASH(pid_allow, u32, u8, 1024);
@@ -62,7 +62,7 @@ static inline void ufunc_count_entry(u32 func_id) {
     struct ufunc_stats_value_t *val = ufunc_stats.lookup(&sk);
     if (!val) {
         struct ufunc_stats_value_t zero = {};
-        ufunc_stats.update(&sk, &zero);
+        ufunc_stats.insert(&sk, &zero);
         val = ufunc_stats.lookup(&sk);
         if (!val)
             return;

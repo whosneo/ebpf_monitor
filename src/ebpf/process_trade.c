@@ -93,7 +93,8 @@ static inline int allow_current(void) {
 /* BPF映射 */
 BPF_HASH(process_trade_stats, struct trade_stats_key_t, struct trade_stats_value_t, 10240);
 BPF_HASH(process_trade_ipc_stats, struct trade_ipc_key_t, struct trade_ipc_value_t, 10240);
-BPF_HASH(process_trade_start, u64, struct syscall_start_info_t, 10240);
+/* 在途 syscall：LRU，线程退出未配对的槽会被新请求淘汰。 */
+BPF_TABLE("lru_hash", u64, struct syscall_start_info_t, process_trade_start, 10240);
 
 /* 系统调用分类函数 */
 static inline u32 classify_syscall(u64 nr) {
@@ -186,7 +187,7 @@ static inline void update_trade_stats(u32 category, s64 ret_val, u64 latency_ns)
     struct trade_stats_value_t *val = process_trade_stats.lookup(&key);
     if (!val) {
         struct trade_stats_value_t zero = {};
-        process_trade_stats.update(&key, &zero);
+        process_trade_stats.insert(&key, &zero);
         val = process_trade_stats.lookup(&key);
         if (!val) {
             return;
@@ -223,7 +224,7 @@ static inline void update_ipc_stats(u32 ipc_type, u64 latency_ns) {
     struct trade_ipc_value_t *val = process_trade_ipc_stats.lookup(&key);
     if (!val) {
         struct trade_ipc_value_t zero = {};
-        process_trade_ipc_stats.update(&key, &zero);
+        process_trade_ipc_stats.insert(&key, &zero);
         val = process_trade_ipc_stats.lookup(&key);
         if (!val) {
             return;

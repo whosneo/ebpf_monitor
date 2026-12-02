@@ -32,21 +32,20 @@ struct fdcount_value_t {
     u64 fd_count;  // 打开文件描述符计数
 };
 
-/* BPF映射 */
-BPF_HASH(pid_fd_count, u32, u64, 1024);
+/* BPF映射：value 与 fdcount_update 使用的结构一致，不能声明成裸 u64。 */
+BPF_HASH(pid_fd_count, struct fdcount_key_t, struct fdcount_value_t, 1024);
 
 /* 统计更新函数：更新进程fd计数 */
 static inline void fdcount_update(struct fdcount_key_t *key, s64 delta) {
     struct fdcount_value_t *val = pid_fd_count.lookup(key);
     if (!val) {
-        // 不存在，创建新条目
-        struct fdcount_value_t new_val = {};
-        new_val.fd_count = delta > 0 ? delta : 0;
-        pid_fd_count.update(key, &new_val);
-    } else {
-        // 已存在，原子更新计数
-        __sync_fetch_and_add(&val->fd_count, delta);
+        struct fdcount_value_t zero = {};
+        pid_fd_count.insert(key, &zero);
+        val = pid_fd_count.lookup(key);
+        if (!val)
+            return;
     }
+    __sync_fetch_and_add(&val->fd_count, delta);
 }
 
 /* kprobe: sys_enter_open - 打开文件 */

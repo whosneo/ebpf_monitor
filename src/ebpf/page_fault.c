@@ -96,16 +96,16 @@ static inline void update_page_fault_stats(u32 fault_type, u32 cpu) {
     key.fault_type = fault_type;
     key.cpu = cpu;
     
-    // 使用 lookup + update 模式
+    /* insert 是 BPF_NOEXIST，避免并发首次插入覆盖已累加的计数。 */
     struct stats_value_t *val = page_fault_stats.lookup(&key);
-    if (val) {
-        // 已存在，原子递增
-        __sync_fetch_and_add(&val->count, 1);
-    } else {
-        // 不存在，创建新条目
-        struct stats_value_t new_val = {.count = 1};
-        page_fault_stats.update(&key, &new_val);
+    if (!val) {
+        struct stats_value_t zero = {};
+        page_fault_stats.insert(&key, &zero);
+        val = page_fault_stats.lookup(&key);
+        if (!val)
+            return;
     }
+    __sync_fetch_and_add(&val->count, 1);
 }
 
 // # cat /sys/kernel/debug/tracing/events/exceptions/page_fault_user/format

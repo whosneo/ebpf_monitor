@@ -37,17 +37,16 @@ static inline void update_kfunc_stats(struct pt_regs *ctx, u32 func_id) {
     bpf_get_current_comm(&key.comm, sizeof(key.comm));
     key.func_id = func_id;
 
-    // 查找或初始化统计value
+    /* insert 是 BPF_NOEXIST：并发 miss 时后写不会把已累加的计数打回 1。 */
     struct stats_value_t *val = kfunc_stats.lookup(&key);
-    if (val) {
-        // 已存在，直接递增
-        __sync_fetch_and_add(&val->count, 1);
-    } else {
-        // 不存在，初始化为1
-        struct stats_value_t new_val = {0};
-        new_val.count = 1;
-        kfunc_stats.update(&key, &new_val);
+    if (!val) {
+        struct stats_value_t zero = {};
+        kfunc_stats.insert(&key, &zero);
+        val = kfunc_stats.lookup(&key);
+        if (!val)
+            return;
     }
+    __sync_fetch_and_add(&val->count, 1);
 }
 
 // ============================================================================

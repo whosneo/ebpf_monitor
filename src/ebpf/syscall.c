@@ -46,19 +46,18 @@ static inline void update_syscall_stats(u32 syscall_nr, s64 ret_val) {
     bpf_get_current_comm(&key.comm, sizeof(key.comm));
     key.syscall_nr = syscall_nr;
     
+    /* insert 是 BPF_NOEXIST，避免并发首次插入用 update(BPF_ANY) 覆盖已累加的计数。 */
     struct stats_value_t *val = syscall_stats.lookup(&key);
-    if (val) {
-        // 已存在，原子增加计数
-        __sync_fetch_and_add(&val->count, 1);
-        if (ret_val < 0) {
-            __sync_fetch_and_add(&val->error_count, 1);
-        }
-    } else {
-        // 首次出现，创建新条目
-        struct stats_value_t new_val = {0};
-        new_val.count = 1;
-        new_val.error_count = (ret_val < 0) ? 1 : 0;
-        syscall_stats.update(&key, &new_val);
+    if (!val) {
+        struct stats_value_t zero = {};
+        syscall_stats.insert(&key, &zero);
+        val = syscall_stats.lookup(&key);
+        if (!val)
+            return;
+    }
+    __sync_fetch_and_add(&val->count, 1);
+    if (ret_val < 0) {
+        __sync_fetch_and_add(&val->error_count, 1);
     }
 }
 

@@ -67,7 +67,7 @@ struct nic_ts_t {
 
 /* BPF maps */
 BPF_HASH(nic_stats, struct nic_key_t, struct nic_val_t, 10240);
-BPF_HASH(nic_start_ts, u64, struct nic_ts_t, 10240);
+BPF_TABLE("lru_hash", u64, struct nic_ts_t, nic_start_ts, 10240);
 
 /* 辅助更新统计 */
 static inline void update_nic_stats(char *comm, u32 direction, u64 bytes, u64 latency_ns, u64 q_event) {
@@ -79,7 +79,7 @@ static inline void update_nic_stats(char *comm, u32 direction, u64 bytes, u64 la
     struct nic_val_t *val = nic_stats.lookup(&key);
     if (!val) {
         struct nic_val_t zero = {};
-        nic_stats.update(&key, &zero);
+        nic_stats.insert(&key, &zero);
         val = nic_stats.lookup(&key);
         if (!val) return;
     }

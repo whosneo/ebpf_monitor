@@ -75,7 +75,7 @@ static inline void update_switch_stats(
     if (!value) {
         // 不存在，创建新条目
         struct switch_value_t zero = {};
-        context_switch_stats.update(&key, &zero);
+        context_switch_stats.insert(&key, &zero);
         value = context_switch_stats.lookup(&key);
         if (!value) {
             return;  // 更新失败

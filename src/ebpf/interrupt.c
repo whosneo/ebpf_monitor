@@ -57,14 +57,16 @@ static inline void update_interrupt_stats(u32 irq_type, u32 cpu) {
     key.irq_type = irq_type;
     key.cpu = cpu;
     
+    /* insert 是 BPF_NOEXIST，避免并发首次插入覆盖已累加的计数。 */
     struct stats_value_t *val = interrupt_stats.lookup(&key);
-    if (val) {
-        __sync_fetch_and_add(&val->count, 1);
-    } else {
-        struct stats_value_t new_val = {0};
-        new_val.count = 1;
-        interrupt_stats.update(&key, &new_val);
+    if (!val) {
+        struct stats_value_t zero = {};
+        interrupt_stats.insert(&key, &zero);
+        val = interrupt_stats.lookup(&key);
+        if (!val)
+            return;
     }
+    __sync_fetch_and_add(&val->count, 1);
 }
 
 // # cat /sys/kernel/debug/tracing/events/irq/irq_handler_exit/format

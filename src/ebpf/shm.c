@@ -79,7 +79,7 @@ struct shm_start_info_t {
 /* BPF映射 */
 BPF_HASH(shm_stats, struct shm_stats_key_t, struct shm_stats_value_t, 10240);
 BPF_HASH(shm_segments, u32, struct shm_seg_value_t, 10240);
-BPF_HASH(shm_start_ts, u64, struct shm_start_info_t, 10240);
+BPF_TABLE("lru_hash", u64, struct shm_start_info_t, shm_start_ts, 10240);
 
 /* 统计更新函数 */
 static inline void update_shm_stats(u32 shmid, char *comm, u64 ns, int ret) {
@@ -92,7 +92,7 @@ static inline void update_shm_stats(u32 shmid, char *comm, u64 ns, int ret) {
     struct shm_stats_value_t *val = shm_stats.lookup(&key);
     if (!val) {
         struct shm_stats_value_t zero = {};
-        shm_stats.update(&key, &zero);
+        shm_stats.insert(&key, &zero);
         val = shm_stats.lookup(&key);
         if (!val) {
             return;
@@ -120,7 +120,7 @@ static inline void update_shm_segment(u32 shmid, int op_type, int ret) {
     struct shm_seg_value_t *seg = shm_segments.lookup(&shmid);
     if (!seg) {
         struct shm_seg_value_t zero = {};
-        shm_segments.update(&shmid, &zero);
+        shm_segments.insert(&shmid, &zero);
         seg = shm_segments.lookup(&shmid);
         if (!seg) {
             return;

@@ -87,7 +87,8 @@ struct request_info_t {
 
 /* BPF映射 */
 BPF_HASH(bio_stats, struct stats_key_t, struct stats_value_t, 10240);   // BIO统计
-BPF_HASH(start_times, u64, struct request_info_t, 10240);               // 临时存储（u64打包的(dev,sector) -> 请求信息）
+/* 在途请求：LRU。满表时淘汰最旧配对，而不是让新的 issue 静默失败。 */
+BPF_TABLE("lru_hash", u64, struct request_info_t, start_times, 10240);
 
 /* 辅助函数：解析rwbs字符串，确定BIO类型
  * 
@@ -159,32 +160,23 @@ static inline u32 parse_rwbs(char *rwbs) {
 
 /* 统计更新函数：更新BIO统计 */
 static inline void update_bio_stats(struct stats_key_t *key, u64 bytes, u64 ns) {
+    /* insert 是 BPF_NOEXIST，避免并发首次插入用 BPF_ANY 覆盖已累加的计数。 */
     struct stats_value_t *val = bio_stats.lookup(key);
-    if (val) {
-        // 已存在，原子更新计数和累加值
-        __sync_fetch_and_add(&val->count, 1);
-        __sync_fetch_and_add(&val->total_bytes, bytes);
-        __sync_fetch_and_add(&val->total_ns, ns);
-        
-        // 更新min（简单比较，在并发时可能不完全准确，但足够接近）
-        if (ns < val->min_ns) {
-            val->min_ns = ns;
-        }
-        
-        // 更新max（简单比较，在并发时可能不完全准确，但足够接近）
-        if (ns > val->max_ns) {
-            val->max_ns = ns;
-        }
-    } else {
-        // 不存在，创建新条目
-        struct stats_value_t new_val = {
-            .count = 1,
-            .total_bytes = bytes,
-            .total_ns = ns,
-            .min_ns = ns,
-            .max_ns = ns
-        };
-        bio_stats.update(key, &new_val);
+    if (!val) {
+        struct stats_value_t zero = {};
+        bio_stats.insert(key, &zero);
+        val = bio_stats.lookup(key);
+        if (!val)
+            return;
+    }
+    __sync_fetch_and_add(&val->count, 1);
+    __sync_fetch_and_add(&val->total_bytes, bytes);
+    __sync_fetch_and_add(&val->total_ns, ns);
+    if (val->min_ns == 0 || ns < val->min_ns) {
+        val->min_ns = ns;
+    }
+    if (ns > val->max_ns) {
+        val->max_ns = ns;
     }
 }
 

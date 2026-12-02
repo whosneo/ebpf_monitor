@@ -78,7 +78,8 @@ static inline int allow_current(void) {
 
 /* BPF映射 */
 BPF_HASH(udp_stats, struct udp_stats_key_t, struct udp_stats_value_t, 10240);
-BPF_HASH(udp_start_ts, u64, struct udp_msg_info_t, 10240);
+/* 在途报文：LRU，满时淘汰最旧配对，而不是新 insert 静默失败。 */
+BPF_TABLE("lru_hash", u64, struct udp_msg_info_t, udp_start_ts, 10240);
 
 /* 统计更新函数：更新UDP统计 */
 static inline void update_udp_stats(char *comm, u32 direction, u64 bytes, u64 ns) {
@@ -92,7 +93,7 @@ static inline void update_udp_stats(char *comm, u32 direction, u64 bytes, u64 ns
     struct udp_stats_value_t *val = udp_stats.lookup(&key);
     if (!val) {
         struct udp_stats_value_t zero = {};
-        udp_stats.update(&key, &zero);
+        udp_stats.insert(&key, &zero);
         val = udp_stats.lookup(&key);
         if (!val) {
             return;
