@@ -367,6 +367,25 @@ def test_get_health_structure():
     assert "x" in h["monitors"]
     assert h["monitors"]["x"]["restart_count"] == 2
 
+def test_health_clears_stale_soft_wait_reason_when_monitor_recovers():
+    mon = eBPFMonitor.__new__(eBPFMonitor)
+    mon.running = True
+    mon.watchdog_enabled = True
+    mon.stats = {"start_time": 1.0}
+    mon.state_lock = __import__("threading").RLock()
+    fake = MagicMock()
+    fake.get_health.return_value = {"type": "x", "state": "healthy"}
+    mon.monitors = {"x": fake}
+    st = MonitorStatus("x")
+    st.error = "waiting_for_process"
+    st.reason_category = "target_not_found"
+    mon.monitor_status = {"x": st}
+    h = mon.get_health()
+    assert st.error is None
+    assert st.reason_category is None
+    assert h["monitors"]["x"]["reason_category"] is None
+
+
 def test_health_log_rate_limited_60s():
     """Design §9.2: logger.info health_snapshot at most every 60s."""
     mon = eBPFMonitor.__new__(eBPFMonitor)

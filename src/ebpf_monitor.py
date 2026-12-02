@@ -214,9 +214,7 @@ class eBPFMonitor:
                 self.monitor_status[monitor_type].error = (
                     "waiting_for_process" if waiting else None
                 )
-                self.monitor_status[monitor_type].reason_category = (
-                    category if waiting else None
-                )
+                self.monitor_status[monitor_type].reason_category = None
                 self.monitor_status[monitor_type].last_update = time.time()
             self.output_controller.register_monitor(monitor_type, monitor)
             if waiting:
@@ -296,9 +294,7 @@ class eBPFMonitor:
                         self.monitor_status[monitor_type].error = (
                             "waiting_for_process" if waiting else None
                         )
-                        self.monitor_status[monitor_type].reason_category = (
-                            category if waiting else None
-                        )
+                        self.monitor_status[monitor_type].reason_category = None
                     success_count += 1
                     if waiting:
                         self.logger.warning(
@@ -576,7 +572,7 @@ class eBPFMonitor:
             status.loaded = True
             status.running = True
             status.error = "waiting_for_process" if waiting else None
-            status.reason_category = category if waiting else None
+            status.reason_category = None
             status.last_update = now
             status.restart_count += 1
             status.restart_timestamps.append(now)
@@ -662,6 +658,9 @@ class eBPFMonitor:
                     }
                 st = self.monitor_status.get(name)
                 if st is not None:
+                    if h.get("state") == STATE_HEALTHY:
+                        st.error = None
+                        st.reason_category = None
                     h["status_error"] = st.error
                     h["restart_count"] = st.restart_count
                     h["degraded"] = st.degraded
