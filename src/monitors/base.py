@@ -265,7 +265,9 @@ class BaseMonitor(ABC):
             # 配置程序
             self._configure_ebpf_program()
 
-            self.logger.info("{} eBPF程序加载成功".format(self.__class__.__name__))
+            # 软等待监控器（ufunc）在 0 个探针时不能报加载成功。
+            if self._load_reports_success():
+                self.logger.info("{} eBPF程序加载成功".format(self.__class__.__name__))
             return True
         except Exception as e:
             err = str(e)
@@ -305,6 +307,10 @@ class BaseMonitor(ABC):
         子类可以重写此方法来进行特定的eBPF程序配置
         """
         pass
+
+    def _load_reports_success(self):
+        """加载完成后是否可以记录 success。软等待监控器可覆盖。"""
+        return True
 
     @require_bpf_loaded
     def run(self):
@@ -381,9 +387,10 @@ class BaseMonitor(ABC):
                     self.logger,
                     "collect_failed",
                     logging.ERROR,
-                    "collect_failed category=%s monitor=%s error=%s",
-                    COLLECT_FAILED, self.type, e,
+                    "collect_failed category=%s monitor=%s error_type=%s error=%s",
+                    COLLECT_FAILED, self.type, type(e).__name__, e,
                     category=COLLECT_FAILED,
+                    exc_info=True,
                 )
 
     def _event_monitor_loop(self):
@@ -407,9 +414,10 @@ class BaseMonitor(ABC):
                     self.logger,
                     "event_collect_failed",
                     logging.ERROR,
-                    "collect_failed category=%s monitor=%s error=%s",
-                    COLLECT_FAILED, self.type, e,
+                    "collect_failed category=%s monitor=%s error_type=%s error=%s",
+                    COLLECT_FAILED, self.type, type(e).__name__, e,
                     category=COLLECT_FAILED,
+                    exc_info=True,
                 )
                 # 短暂休眠后重试，避免错误循环消耗CPU
                 if not self.stop_event.is_set():
@@ -490,11 +498,12 @@ class BaseMonitor(ABC):
                 self.collect_error_count += 1
                 self._log_throttle.emit(
                     self.logger,
-                    "map_lookup_failed",
+                    "map_lookup_failed:{}".format(map_name),
                     logging.ERROR,
                     "map_lookup_failed category=%s map=%s error=%s",
                     MAP_LOOKUP_FAILED, map_name, e,
                     category=MAP_LOOKUP_FAILED,
+                    exc_info=True,
                 )
                 continue
 
@@ -507,26 +516,32 @@ class BaseMonitor(ABC):
                 except KeyError:
                     continue
                 except Exception as e:
+                    self.collect_error_count += 1
                     self._log_throttle.emit(
                         self.logger,
-                        "stat_read_failed",
+                        "stat_read_failed:{}:{}".format(
+                            map_name, type(e).__name__),
                         logging.WARNING,
-                        "stat_read_failed category=%s error=%s",
-                        COLLECT_FAILED, e,
+                        "stat_read_failed category=%s map=%s error_type=%s error=%s",
+                        COLLECT_FAILED, map_name, type(e).__name__, e,
                         category=COLLECT_FAILED,
+                        exc_info=True,
                     )
                     continue
 
                 try:
                     emit = self.should_collect(key, peeked)
                 except Exception as e:
+                    self.collect_error_count += 1
                     self._log_throttle.emit(
                         self.logger,
-                        "stat_filter_failed",
+                        "stat_filter_failed:{}:{}".format(
+                            map_name, type(e).__name__),
                         logging.WARNING,
-                        "stat_filter_failed category=%s error=%s",
-                        COLLECT_FAILED, e,
+                        "stat_filter_failed category=%s map=%s error_type=%s error=%s",
+                        COLLECT_FAILED, map_name, type(e).__name__, e,
                         category=COLLECT_FAILED,
+                        exc_info=True,
                     )
                     continue
 
@@ -540,13 +555,16 @@ class BaseMonitor(ABC):
                     except KeyError:
                         pass
                     except Exception as e:
+                        self.collect_error_count += 1
                         self._log_throttle.emit(
                             self.logger,
-                            "stat_discard_failed",
+                            "stat_discard_failed:{}:{}".format(
+                                map_name, type(e).__name__),
                             logging.WARNING,
-                            "stat_discard_failed category=%s error=%s",
-                            COLLECT_FAILED, e,
+                            "stat_discard_failed category=%s map=%s error_type=%s error=%s",
+                            COLLECT_FAILED, map_name, type(e).__name__, e,
                             category=COLLECT_FAILED,
+                            exc_info=True,
                         )
                     continue
 
@@ -560,13 +578,16 @@ class BaseMonitor(ABC):
                 except KeyError:
                     continue
                 except Exception as e:
+                    self.collect_error_count += 1
                     self._log_throttle.emit(
                         self.logger,
-                        "stat_process_failed",
+                        "stat_process_failed:{}:{}".format(
+                            map_name, type(e).__name__),
                         logging.WARNING,
-                        "stat_process_failed category=%s error=%s",
-                        COLLECT_FAILED, e,
+                        "stat_process_failed category=%s map=%s error_type=%s error=%s",
+                        COLLECT_FAILED, map_name, type(e).__name__, e,
                         category=COLLECT_FAILED,
+                        exc_info=True,
                     )
                     continue
 
@@ -629,26 +650,40 @@ class BaseMonitor(ABC):
         except Exception:
             output_drops = 0
 
+        output_errors = 0
+        try:
+            errors_map = getattr(self.output_controller, "output_error_count", None)
+            if errors_map is not None:
+                value = errors_map.get(self.type, 0)
+                if isinstance(value, int) and not isinstance(value, bool):
+                    output_errors = value
+        except Exception:
+            output_errors = 0
+
         enabled = bool(getattr(self, "enabled", False))
         running = bool(self.running)
         errors = int(self.collect_error_count)
         map_errors = int(self.map_lookup_fail_count)
         reason = getattr(self, "reason_category", None)
+        waiting = getattr(self, "waiting_for_process", False) is True
+        last_success = float(self.last_success_ts or 0.0)
 
         if not enabled:
             state = STATE_DISABLED
         elif getattr(self, "_cleaned_up", False):
             state = STATE_STOPPED
+        elif waiting:
+            # 软等待不是永久失败，但也绝不能报 healthy。
+            state = STATE_STARTING if last_success <= 0 else STATE_DEGRADED
         elif reason:
             state = STATE_FAILED
-        elif errors or map_errors or output_drops:
+        elif errors or map_errors or output_drops or output_errors:
             state = STATE_DEGRADED
         elif running:
             state = STATE_HEALTHY
         else:
             state = STATE_STARTING
 
-        last_success = float(self.last_success_ts or 0.0)
         age = None if last_success <= 0 else max(0.0, time.time() - last_success)
         return {
             "type": self.type,
@@ -661,6 +696,7 @@ class BaseMonitor(ABC):
             "collect_error_count": errors,
             "map_lookup_fail_count": map_errors,
             "output_drop_count": output_drops,
+            "output_error_count": output_errors,
             "reason_category": reason,
             "cleaned_up": getattr(self, "_cleaned_up", False),
         }

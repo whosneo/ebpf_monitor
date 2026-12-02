@@ -11,6 +11,7 @@
 """
 
 # 标准库导入
+import logging
 import time
 
 
@@ -18,6 +19,8 @@ import time
 from .base import BaseMonitor, MonitorMode
 from ..utils.data_processor import DataProcessor
 from ..utils.decorators import register_monitor
+from ..utils.error_taxonomy import COLLECT_FAILED
+from ..utils.log_throttle import exc_info_tuple
 
 @register_monitor("exec")
 class ExecMonitor(BaseMonitor):
@@ -101,4 +104,12 @@ class ExecMonitor(BaseMonitor):
             self.last_success_ts = time.time()
         except Exception as e:
             self.collect_error_count += 1
-            self.logger.error("处理事件失败: {}".format(e))
+            self._log_throttle.emit(
+                self.logger,
+                "exec_event_failed",
+                logging.ERROR,
+                "collect_failed category=%s monitor=%s error_type=%s error=%s",
+                COLLECT_FAILED, self.type, type(e).__name__, e,
+                category=COLLECT_FAILED,
+                exc_info=exc_info_tuple(e),
+            )

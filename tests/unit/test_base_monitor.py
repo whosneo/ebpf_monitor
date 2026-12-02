@@ -284,3 +284,26 @@ class TestMultiTableCollect:
         assert messages[0] == "map_lookup_failed category=%s map=%s error=%s"
         assert "log_summary key=%s category=%s suppressed=%s window_s=%s" in messages
         assert messages.count("map_lookup_failed category=%s map=%s error=%s") == 2
+
+
+def test_stat_filter_failure_counted_and_stack(monitor_context, sample_config):
+    m = DummyTestMonitor(monitor_context, sample_config)
+
+    class _Table(object):
+        def keys(self):
+            return ["k"]
+
+        def __getitem__(self, key):
+            return 1
+
+        def pop(self, key):
+            return 1
+
+    m.bpf = MagicMock()
+    m.bpf.get_table.return_value = _Table()
+    m.should_collect = MagicMock(side_effect=RuntimeError("filter boom"))
+    m._collect_and_output()
+    assert m.collect_error_count == 1
+    args, kwargs = monitor_context.logger.log.call_args
+    assert args[1] == "stat_filter_failed category=%s map=%s error_type=%s error=%s"
+    assert kwargs.get("exc_info") is True

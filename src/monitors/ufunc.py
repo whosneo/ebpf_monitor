@@ -8,6 +8,7 @@ BCC attach_uprobe / attach_uretprobe，统计聚合模式。
 
 import logging
 import os
+import time
 
 
 
@@ -104,6 +105,10 @@ class UfuncMonitor(BaseMonitor):
         self.attached_count = 0
         self.waiting_for_process = False
         self.uprobe_unavailable = False
+        # 持续 attach 失败时不要每个 tick 重打同一组日志。
+        self._last_attach_signature = None
+        self._retry_interval_s = 5.0
+        self._last_retry_ts = 0.0
         self._build_attach_specs()
 
     def _build_attach_specs(self):
@@ -203,6 +208,7 @@ int trace_ufunc_entry_{fid}(struct pt_regs *ctx) {{
             # 无有效 binary：进入软等待（仍算 load 成功，便于 run 循环重试）
             self.waiting_for_process = True
             self.attached_count = 0
+            self.reason_category = TARGET_NOT_FOUND
             self._log_throttle.emit(
                 self.logger,
                 "ufunc_wait_binary",
@@ -218,21 +224,34 @@ int trace_ufunc_entry_{fid}(struct pt_regs *ctx) {{
         self.waiting_for_process = False
         ok = super(UfuncMonitor, self).load_ebpf_program()
         if not ok:
-            # attach 全失败：仍可软等待重试（除非 uprobe 完全不可用）
-            if self.uprobe_unavailable:
-                return False
-            self.waiting_for_process = True
+            # 编译/BPF 加载失败不是 attach 软等待；不能把错误藏成成功。
+            self.waiting_for_process = False
             self.attached_count = 0
-            return True
+            return False
+        if self.attached_count > 0:
+            self.waiting_for_process = False
+            self.reason_category = None
+        else:
+            self.waiting_for_process = True
+            self.reason_category = PROBE_ATTACH_FAILED
         return True
 
+    def _load_reports_success(self):
+        """0 个探针时由软等待路径自己报告，不输出加载成功。"""
+        return int(getattr(self, "attached_count", 0)) > 0
+
     def _retry_load_attach(self):
-        """处于 waiting_for_process 时，每个周期重试解析路径并 load/attach。"""
+        """处于 waiting_for_process 时，按 retry interval 重试解析路径并 attach。"""
         if self.attached_count > 0 and self.bpf is not None:
             self.waiting_for_process = False
             return
+        now = time.monotonic()
+        if now - self._last_retry_ts < self._retry_interval_s:
+            return
+        self._last_retry_ts = now
         resolved = self._resolve_attach_specs()
         if not resolved:
+            self.reason_category = TARGET_NOT_FOUND
             return
         self._attach_specs = resolved
         self._log_throttle.emit(
@@ -251,12 +270,19 @@ int trace_ufunc_entry_{fid}(struct pt_regs *ctx) {{
             self._cleaned_up = False
         try:
             ok = super(UfuncMonitor, self).load_ebpf_program()
-            if ok and self.attached_count > 0:
+            if not ok:
                 self.waiting_for_process = False
-                self.logger.info(
-                    "ufunc attach ok count=%s", self.attached_count
-                )
+                self.attached_count = 0
+                return
+            if self.attached_count > 0:
+                self.waiting_for_process = False
+                self.reason_category = None
+            else:
+                self.waiting_for_process = True
+                self.reason_category = PROBE_ATTACH_FAILED
         except Exception as e:
+            self.waiting_for_process = True
+            self.reason_category = PROBE_ATTACH_FAILED
             self._log_throttle.emit(
                 self.logger,
                 "ufunc_retry_attach",
@@ -319,11 +345,18 @@ int trace_ufunc_entry_{fid}(struct pt_regs *ctx) {{
                 self.logger.debug("probe_attach_ok target=%s", target)
             except Exception as e:
                 failures.append((target, e))
-        log_attach_results(self.logger, PROBE_ATTACH_FAILED, attached, failures)
+        signature = tuple(
+            sorted((target, type(exc).__name__, str(exc))
+                   for target, exc in failures)
+        )
+        if signature != self._last_attach_signature:
+            log_attach_results(self.logger, PROBE_ATTACH_FAILED, attached, failures)
+            self._last_attach_signature = signature
         self.attached_count = attached
         if attached == 0:
             # 软等待：不抛异常，让 load 返回 True 并在 tick 中重试
             self.waiting_for_process = True
+            self.reason_category = PROBE_ATTACH_FAILED
             self.uprobe_unavailable = False
             self._log_throttle.emit(
                 self.logger,
@@ -335,6 +368,9 @@ int trace_ufunc_entry_{fid}(struct pt_regs *ctx) {{
                 category=PROBE_ATTACH_FAILED,
             )
             return
+        self.waiting_for_process = False
+        self.reason_category = None
+        self._last_attach_signature = None
 
     def _normalize_stat_row(self, stat_data, record_type):
         out = dict(stat_data)

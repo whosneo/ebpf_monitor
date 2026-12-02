@@ -22,6 +22,7 @@ from .utils.error_taxonomy import (
     MONITOR_START_FAILED,
     MONITOR_UNKNOWN,
     RESTART_FAILED,
+    TARGET_NOT_FOUND,
     STATE_DEGRADED,
     STATE_FAILED,
     STATE_HEALTHY,
@@ -205,14 +206,26 @@ class eBPFMonitor:
         """加载指定监控器"""
         # 加载eBPF程序
         if monitor.load_ebpf_program():
+            waiting = getattr(monitor, "waiting_for_process", False) is True
+            category = getattr(monitor, "reason_category", None) or TARGET_NOT_FOUND
             # 更新状态
             with self.state_lock:
                 self.monitor_status[monitor_type].loaded = True
-                self.monitor_status[monitor_type].error = None
-                self.monitor_status[monitor_type].reason_category = None
+                self.monitor_status[monitor_type].error = (
+                    "waiting_for_process" if waiting else None
+                )
+                self.monitor_status[monitor_type].reason_category = (
+                    category if waiting else None
+                )
                 self.monitor_status[monitor_type].last_update = time.time()
             self.output_controller.register_monitor(monitor_type, monitor)
-            self.logger.info("{}监控器加载成功".format(monitor_type))
+            if waiting:
+                self.logger.warning(
+                    "monitor_soft_wait category=%s name=%s",
+                    category, monitor_type,
+                )
+            else:
+                self.logger.info("{}监控器加载成功".format(monitor_type))
             return True
         else:
             error_msg = "{}监控器加载失败".format(monitor_type)
@@ -273,12 +286,27 @@ class eBPFMonitor:
 
             try:
                 if monitor.run():
+                    waiting = getattr(monitor, "waiting_for_process", False) is True
+                    category = (
+                        getattr(monitor, "reason_category", None)
+                        or TARGET_NOT_FOUND
+                    )
                     with self.state_lock:
                         self.monitor_status[monitor_type].running = True
-                        self.monitor_status[monitor_type].error = None
-                        self.monitor_status[monitor_type].reason_category = None
+                        self.monitor_status[monitor_type].error = (
+                            "waiting_for_process" if waiting else None
+                        )
+                        self.monitor_status[monitor_type].reason_category = (
+                            category if waiting else None
+                        )
                     success_count += 1
-                    self.logger.info("{}监控器启动成功".format(monitor_type))
+                    if waiting:
+                        self.logger.warning(
+                            "monitor_soft_wait category=%s name=%s",
+                            category, monitor_type,
+                        )
+                    else:
+                        self.logger.info("{}监控器启动成功".format(monitor_type))
                 else:
                     with self.state_lock:
                         self.monitor_status[monitor_type].error = "启动失败"
@@ -541,21 +569,28 @@ class eBPFMonitor:
             )
             return False
 
+        waiting = getattr(new, "waiting_for_process", False) is True
+        category = getattr(new, "reason_category", None) or TARGET_NOT_FOUND
         with self.state_lock:
             status = self.monitor_status.setdefault(name, MonitorStatus(name))
             status.loaded = True
             status.running = True
-            status.error = None
-            status.reason_category = None
+            status.error = "waiting_for_process" if waiting else None
+            status.reason_category = category if waiting else None
             status.last_update = now
             status.restart_count += 1
             status.restart_timestamps.append(now)
             status.degraded = False
             status.last_error_count_snapshot = getattr(new, "collect_error_count", 0)
-        self.logger.info(
-            "monitor_restart name=%s reason=%s count=%s",
-            name, reason, status.restart_count,
-        )
+        if waiting:
+            self.logger.warning(
+                "monitor_soft_wait category=%s name=%s", category, name
+            )
+        else:
+            self.logger.info(
+                "monitor_restart name=%s reason=%s count=%s",
+                name, reason, status.restart_count,
+            )
         return True
 
     def _stop_instance(self, name, instance):
@@ -652,6 +687,14 @@ class eBPFMonitor:
             if item.get("reason_category"):
                 reason = item["reason_category"]
                 break
+        log_health = None
+        try:
+            context = getattr(self, "context", None)
+            log_manager = getattr(context, "log_manager", None)
+            if log_manager is not None and hasattr(log_manager, "get_health"):
+                log_health = log_manager.get_health()
+        except Exception:
+            log_health = None
         return {
             "state": state,
             "reason_category": reason,
@@ -659,6 +702,7 @@ class eBPFMonitor:
             "watchdog_enabled": self.watchdog_enabled,
             "monitors": monitors,
             "start_time": self.stats.get("start_time"),
+            "log": log_health,
         }
 
     def _start_watchdog(self):
@@ -677,6 +721,7 @@ class eBPFMonitor:
 
     def _watchdog_loop(self):
         while not self._watchdog_stop.wait(self.watchdog_interval):
+            self._log_throttle.flush_expired(self.logger)
             try:
                 self._watchdog_tick()
                 self._maybe_log_health()
@@ -745,7 +790,7 @@ class eBPFMonitor:
 
             reason = None
             # 软等待（ufunc waiting_for_process）：勿因 last_success_ts==0 触发重启
-            waiting = bool(getattr(mon, "waiting_for_process", False))
+            waiting = getattr(mon, "waiting_for_process", False) is True
 
             # 1) 线程已死（软等待期间若线程挂掉仍需重启）
             if not mon.is_thread_alive():

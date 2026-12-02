@@ -1,6 +1,7 @@
 #!/usr/bin/env python
 """Unit tests for ufunc monitor (placeholders only, no real trade symbols)."""
 
+import logging
 from pathlib import Path
 
 import pytest
@@ -176,6 +177,45 @@ def test_soft_wait_run_then_tick_retries_attach(monitor_context, ufunc_config, t
     assert m.attached_count >= 1
     assert m.waiting_for_process is False
     m.stop()
+
+def test_persistent_attach_failure_does_not_log_every_tick(
+        monitor_context, ufunc_config, monkeypatch):
+    """持续 attach 失败：只记录一次失败组，不每个 tick 刷屏。"""
+    c_file = Path("src/ebpf/ufunc.c")
+    monitor_context.ebpf_file_path = str(c_file)
+    m = UfuncMonitor(monitor_context, ufunc_config)
+    m.ebpf_file = str(c_file)
+    m.compile_flags = []
+
+    def boom(*args, **kwargs):
+        raise RuntimeError("missing symbol")
+
+    monkeypatch.setattr("src.monitors.base.BPF.attach_uprobe", boom)
+    assert m.load_ebpf_program() is True
+    assert m.waiting_for_process is True
+    assert m.attached_count == 0
+    assert m.reason_category == "probe_attach_failed"
+
+    m.running = True
+    health = m.get_health()
+    assert health["state"] != "healthy"
+    assert health["waiting_for_process"] is True
+
+    def attach_failure_messages():
+        return [
+            call[0][1] for call in monitor_context.logger.log.call_args_list
+            if len(call[0]) > 2
+            and call[0][0] == logging.WARNING
+            and call[0][1]
+            == "probe_attach_failed category=%s target=%s error=%s"
+        ]
+
+    assert len(attach_failure_messages()) == 1
+    m._retry_interval_s = 0.0
+    m._retry_load_attach()
+    m._retry_load_attach()
+    assert len(attach_failure_messages()) == 1
+
 
 def test_extra_cflags_with_targets(monitor_context, ufunc_config):
     m = UfuncMonitor(monitor_context, ufunc_config)
