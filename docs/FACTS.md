@@ -8,8 +8,8 @@
 |---|---|---|---|
 | runtime-python | **3.7.9**（Kylin 验证环境） | `AGENTS.md`、README badge | Kylin 3.7.9 unit |
 | analysis-python | **3.7.9**（Kylin 验证环境） | `analysis/requirements.txt` | Kylin 3.7.9 |
-| bcc | Kylin 已安装 **bcc 0.15.0-1.p06.ky10** 与 **python3-bpfcc 0.15.0-1.p06.ky10**；可升级到 `p09.01`；Python 模块名为 `bpfcc` | 系统包 `bcc`、`python3-bpfcc` | Kylin `import bpfcc` 通过 |
-| kernel | **4.19.90**（Kylin V10 SP3）；Kylin 只验证 unit，内核路径由交易机真机验证 | README badge | 交易机真机 |
+| bcc | Kylin 已安装 **bcc 0.15.0-1.p06.ky10** 与 **python3-bpfcc 0.15.0-1.p06.ky10**；可升级到 `p09.01`；Python 模块名为 `bpfcc` | 系统包 `bcc`、`python3-bpfcc` | Kylin `import bpfcc` 与 `sudo python3 main.py -m udp` 通过 |
+| kernel | **4.19.90**（Kylin V10 SP3）；Kylin 具备内核头文件与 BCC，可运行单监控器内核 smoke；交易机专属硬件/进程/符号仍由目标机验证 | README badge | Kylin smoke + 交易机专属项 |
 | PyYAML | **>=6**；Kylin 实际 6.0.1 | `requirements.txt` | Kylin 3.7.9 |
 | psutil | 运行时 **>=5.4,<6**；Kylin 5.4.3 | `requirements.txt` | Kylin 3.7.9 |
 | pytest | **7.x** | `requirements-dev.txt` | Kylin 7.4.4 |

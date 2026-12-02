@@ -32,15 +32,18 @@ rsync -a --delete \
   --exclude='analysis/reports/' --exclude='analysis/daily_data/' \
   ./ kylin:~/ebpf/
 
-# 单元测试（Kylin 为 Python 3.7.9，无 BCC；conftest 会 mock BCC）
+# 单元测试（Kylin 为 Python 3.7.9，带 BCC；conftest 仍 mock BCC 以便测试无 root 依赖）
 ssh kylin 'cd ~/ebpf && python3 -m pytest tests/ -q'
 
 # 工具/契约检查
 ssh kylin 'cd ~/ebpf && python3 tools/factcheck/check.py && python3 tools/sourcecheck/check.py'
+
+# 内核路径 smoke（Kylin 已安装 BCC、内核头文件，可非交互 sudo；15 秒后 SIGINT 正常收尾）
+ssh kylin 'cd ~/ebpf && sudo timeout -s INT 15s python3 main.py -m udp'
 ```
 
-- Kylin 只用于单元测试、契约检查与静态工具；它没有 BCC，**不得**把 Kylin 的 unit 结果当成内核路径已验证。
-- 真机路径（root/BCC/内核头文件/网卡/交易进程/ufunc 符号）必须在目标交易机执行，并按 `verification/cases/` 记录证据；无环境时记录失败原因并返回环境不可用，不得假装通过。
+- Kylin 可用于单元测试、契约检查、静态工具和 **BCC 内核 smoke**；unit 结果本身仍不能代替内核路径证据，以 `sudo python3 main.py -m ...` 或 `tools/ops` 的退出码/日志为准。
+- 交易机专属能力（真实网卡、交易进程、ufunc binary/符号、硬件延迟）仍需在目标交易机执行，并按 `verification/cases/` 记录证据；无环境时记录失败原因并返回环境不可用，不得假装通过。
 - 默认验证入口是 `make test`（在 Kylin 执行）；完整命令见 `Makefile`。任何新增检查必须接入同一条入口，CI 只复跑该入口，不另写一套逻辑。
 
 ## 提交
