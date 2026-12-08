@@ -5,7 +5,7 @@
 ## 原则
 
 - **Unit 优先**：pytest + mock BCC，不依赖真机 eBPF / root 才能绿。
-- 根目录 **Full** 验证（`sudo python main.py`）是额外层，**不能替代**本目录单测。
+- Kylin 上的内核 smoke（`sudo python3 main.py -m ...`）是额外层，**不能替代**本目录单测，也不能代替 `verification/cases/`。
 - DI：通过 `MonitorContext` / fixtures 注入，避免在测试里复活全局单例。
 
 ## 基础设施
@@ -27,11 +27,11 @@
 
 ## 运行
 
+在 Kylin 上执行。本机不运行仓库代码。
+
 ```bash
-source .venv/bin/activate
-python -m pytest tests/ -q
-# 或单文件
-python -m pytest tests/unit/test_<name>_monitor.py -q
+ssh kylin 'cd ~/ebpf && python3 -m pytest tests/ -q'
+ssh kylin 'cd ~/ebpf && python3 -m pytest tests/unit/test_<name>_monitor.py -q'
 ```
 
 ## 不要做

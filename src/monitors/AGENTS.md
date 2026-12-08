@@ -29,7 +29,7 @@
 
 ## ProcessTarget 与 pid_allow
 
-- 进程名目标经 `ProcessTargetManager` 统一；**空列表 = 全部允许**（开发默认语义）。交易机减负用 `config/monitor_config.trading_server.yaml` 非空列表。
+- 进程名目标经 `ProcessTargetManager` 统一；**空列表 = 全部允许**。主配置与 trading profile 里的 `zmb` / `zme` 都是占位，部署时改成真实 comm。空列表会关闭对应的内核 PID 过滤。
 - 需要内核过滤时：`get_extra_cflags()` 返回 `-DENABLE_PID_FILTER=1`，**禁止**改共享全局 compile_flags。
 - 运行时用 `sync_pid_allow_map`：**写新后删旧**。详见 ADR 0002 与 design 文档。
 - 配置项若 schema 有、内核 key 无（如部分 `target_ports` / `target_interfaces`），保持诚实：WARNING 或文档标明未实现，勿假装已过滤。

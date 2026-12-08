@@ -1,3 +1,5 @@
+# 样例。本程序不提供 HTTP exporter，不监听 9200。
+# ebpf_monitor 这个 job 抓不到监控进程。
 global:
   scrape_interval: 15s
   evaluation_interval: 15s

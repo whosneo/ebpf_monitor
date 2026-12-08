@@ -5,12 +5,18 @@
 | **文档标题** | 交易服务器 eBPF 监控：长期稳定运行 + 按名称多进程目标 + 用户态函数调用采集 |
 | **作者** | eBPF 项目设计（AI 起草 + 评审修订） |
 | **日期** | 2026-08-06 |
-| **修订** | 2026-08-06 r4（用户锁定 Q4/Q9；批准自 PR-00 起按序实现） |
-| **状态** | Accepted |
-| **关联仓库** | `/home/neo/ebpf` |
+| **修订** | 2026-08-06 r4（用户锁定 Q4/Q9；批准自 PR-00 起按序实现）；2026-12-08 加阅读边界，不改决策正文 |
+| **状态** | Accepted（设计记录，不是当前实现状态） |
+| **关联仓库** | 本仓库 |
 | **硬约束来源** | `docs/adr/0001-documentation-strategy-and-core-constraints.md`、`docs/ROADMAP.md` |
 
-**阶段编号唯一真相**（全文一致，与 PR Plan 对齐）：
+**阅读边界（2026-12-08）**：下文 Phase / PR 表是设计冻结时的实施计划，不是未完成清单。当前事实以 `docs/ROADMAP.md` 与 `docs/contracts/monitors.md` 为准。第 2 节是设计冻结时的代码快照。
+
+相对该快照，代码里已经有：`ufunc`（BCC uprobe，默认关闭）、`ProcessTargetManager` 与 `pid_allow`（udp / process_trade / ufunc 在非空目标时带 `-DENABLE_PID_FILTER=1`）、`process_trade_stats` / `process_trade_ipc_stats` 与 `monitor_ipc` 门控、watchdog、`restart_monitor`、`get_health`、CSV retention。udp / nic 的 `target_processes` 会过滤。
+
+仍然成立的限制：udp `target_ports`、nic `target_interfaces` 没有内核过滤；nic driver 符号是占位；无 HTTP exporter；`config/prometheus.yml` 仍指向 9200；analyzer 对 udp / process_trade / ufunc 没有 `analyze_*`。USER_GUIDE 没有 systemd 单元示例，启停是 `main.py -d` / `--daemon-stop`。
+
+**阶段编号**（设计记录，与当时的 PR Plan 对齐）：
 
 | Phase | 名称 | 主要 PR |
 |-------|------|---------|
@@ -27,15 +33,15 @@
 
 本项目是基于 **eBPF + BCC** 的 Linux 监控系统，面向交易环境（ZMB/ZME 中间件、低延时网卡 SWIFT-2200N、UDP、SHM 等），当前已有 13 个 active 监控器与 7 个 experimental 监控器（唯一事实表见 `docs/contracts/monitors.md`）、守护进程模式、CSV/Console 输出，以及声明式 `PROMETHEUS_CONFIG` 提取辅助（**无**内置 HTTP exporter，见 §9）。用户目标是：在运行交易系统的服务器上**长期稳定运行**，依赖 eBPF 持续采集性能数据，并支持对**指定名称的多个进程**采集其内部函数调用与系统级信息。
 
-与目标对照后，核心缺口有三：（1）`kfunc` 仅做**内核 kprobe**，无用户态 uprobe；（2）进程名过滤分散且部分配置项声明后未生效；（3）守护进程与多监控器运行时缺少健康度、隔离重启、map 压力、磁盘保留，难以作为生产常驻进程。
+设计冻结时的缺口是：（1）只有内核 kprobe，没有用户态 uprobe；（2）进程名过滤分散，部分配置项声明后未生效；（3）守护进程缺少健康度、隔离重启和磁盘保留。这三项里，uprobe、`ProcessTargetManager` / `pid_allow`、watchdog 与 CSV retention 后来已经落地。仍未落地的是 udp `target_ports`、nic `target_interfaces`、nic driver 符号和 HTTP exporter。
 
-本设计在**不迁移 CO-RE/libbpf**、不改项目身份的前提下，给出可分阶段、可验收、可按 PR 落地的实现路径：统一 `ProcessTargetManager`、新增 `ufunc`、增强 `eBPFMonitor`/输出层稳定性，并修复已发现的数据通路与死配置缺陷。
+本设计在**不迁移 CO-RE/libbpf**、不改项目身份的前提下，给出当时的实现路径：统一 `ProcessTargetManager`、新增 `ufunc`、增强运行时稳定性，并修复数据通路缺陷。
 
 ---
 
 ## 2. Background & Motivation
 
-### 2.1 当前架构（代码事实）
+### 2.1 设计冻结时的架构快照
 
 ```
 main.py
@@ -80,7 +86,7 @@ main.py
 | process_trade | STAT | zmb/zme；monitor_syscalls/ipc | **map 名不一致**；`monitor_ipc` **未门控** |
 | nic | STAT | interfaces/processes 配置 | **target_processes / target_interfaces 均未过滤**；默认 enabled:false |
 
-### 2.2 痛点与已验证缺陷
+### 2.2 设计冻结时的缺陷清单
 
 #### A. 用户态函数调用 — 完全缺失
 
@@ -239,7 +245,7 @@ class ProcessTargetManager:
 
 #### 4.2.1 每监控器 cflags 集成路径（Phase 2 锁定，禁止发明其它入口）
 
-**代码事实**：`MonitorFactory` 把 **同一份** `capability_checker.get_compile_flags()` 写入每个 `MonitorContext.compile_flags`；`BaseMonitor.load_ebpf_program` 直接使用 `self.compile_flags`。今日 **无** 每监控器附加 flags API。
+**设计冻结时的代码事实**：当时 `MonitorFactory` 把同一份 `capability_checker.get_compile_flags()` 写入每个 `MonitorContext.compile_flags`，还没有每监控器附加 flags API。当前代码已有 `get_extra_cflags()`。
 
 **锁定方案（D23）——`get_extra_cflags()`，不改 Factory 签名、不改共享 list 原地 append**：
 
@@ -768,7 +774,7 @@ Phase 1 先做；Phase 2 加 pid_allow。
 
 ### 9.2 自健康（Phase 4 最低交付，锁定）
 
-**代码事实**：`src/utils/` **不存在** Prometheus HTTP exporter / `prometheus_writer`；文档/ROADMAP 中的 9200 端口 **当前未实现**。
+**代码事实**：`src/` 没有 Prometheus HTTP exporter。样例 `config/prometheus.yml` 仍指向 `host.docker.internal:9200`，本程序不监听该端口。
 
 **Phase 4 必做**：
 

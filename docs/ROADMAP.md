@@ -1,6 +1,6 @@
 # eBPF 监控系统 - 当前状态与下一阶段工作
 
-**最后更新**：2026-12-02（日志格式固定 detailed，周期错误 60 秒汇总）
+**最后更新**：2026-12-08（文档与代码现状对齐；analyzer 与 Prometheus 样例按实现改写）
 
 本文档是项目下一阶段工作的**唯一真相来源**。只记录当前真实事实和有明确验收标准的短期目标，不包含任何未来愿景或长期规划。
 
@@ -14,19 +14,23 @@
 - **kfunc**：内核函数 kprobe（`/proc/kallsyms`），**不是**用户态 uprobe；代码/配置/注册名均为 `kfunc`（map `kfunc_stats`）。
 - **udp / shm / nic / process_trade**：可按进程名过滤（ProcessTargetManager）；udp/nic 的 `target_ports` / `target_interfaces` **未实现内核过滤**（非空配置打 WARNING）。
 - **process_trade**：map 为 `process_trade_stats` + `process_trade_ipc_stats`；支持 `monitor_syscalls` / `monitor_ipc` 门控；**pre-fix 版本曾因 map 名不一致导致空 CSV**。
-- **ufunc**（新建）：BCC uprobe/uretprobe 用户态函数统计；默认 `enabled: false`；符号/路径由运维提供；uprobe 不可用时软失败。
-- **nic**：默认 `enabled: false`，driver-specific 占位。
+- **ufunc**：BCC uprobe/uretprobe 用户态函数统计；默认 `enabled: false`；符号/路径由运维提供；uprobe 不可用时软失败。交易机尚未提供 binary/symbols 证据。
+- **nic**：默认 `enabled: false`。通用 netdev/napi 已接入；driver-specific 符号与硬件队列深度仍是占位。
 
 **运行时稳定性（已实现）**：
 - `restart_monitor`：Factory 新建实例（不复用 cleanup 后对象）。
 - Watchdog：死线程 / stale success / error delta + 重启退避。
-- `get_health()` + 日志；**无**内置 Prometheus HTTP exporter（文档不再宣称端口 9200 已实现）。
+- `get_health()` 每 60 秒写一行 `health_snapshot`。无内置 Prometheus HTTP exporter。样例 `config/prometheus.yml` 仍指向 `host.docker.internal:9200`，本程序不监听该端口。
 - 日志文件固定 detailed（含 logger 名与行号），不随级别改成 simple。每天 0 点轮转，backupCount 14，单文件 50MiB，已轮转合计 200MiB；启动时也执行一次清理。周期采集、map/pid、输出/CSV 错误 60 秒一条 `log_summary`。日志写失败/清理失败计入 `get_health().log`。
 - CSV retention（可配置）；输出缓冲 drop 计数。
 - 主配置默认只启用 udp、process_trade（占位进程名，内核 PID 过滤）。无 PID 过滤的系统级探针和仅用户态过滤的 shm 默认关闭。
 - `config/monitor_config.trading_server.yaml` 在此基础上额外启用 shm，日志为 production/INFO。
 
-**输出**：控制台 / CSV / 声明式 PROMETHEUS_CONFIG 提取辅助（无 HTTP 服务）。
+**输出**：控制台 / CSV。`PROMETHEUS_CONFIG` 只提取字段，没有 HTTP 服务。
+
+**离线分析**：`analyze_*` 现有 exec、bio、kfunc、open、syscall、interrupt、page_fault、nic。`monitor_types` 另含 udp、process_trade、ufunc，但没有对应方法，`--type` 也不接受。`--type all` 会在这三项上记错误日志。context_switch、shm 未登记。
+
+**已核对的 Kylin 虚拟机事实（2026-12-08，4.19.90 / Python 3.7.9）**：契约检查、`pytest tests/` 与工具单测通过；`sudo python3 main.py -m udp` 能加载并在 SIGINT 后收尾；`tools/ops smoke --monitor udp --seconds 5` 退出码 0。非 root 的 `doctor` 因缺 `CAP_SYS_ADMIN` 返回 3。`verification/cases/` 没有交易机证据。
 
 **硬约束**：
 - 必须使用 root 或 CAP_SYS_ADMIN。
@@ -52,9 +56,10 @@
 **目标**：SWIFT-2200N 上验证 nic 占位探针。
 **验收标准**：验证报告更新 `analysis/nic_spike_verification.md` 量化数据。
 
-### C. analyzer 扩展
-**目标**：analyzer 接入 process_trade / udp / ufunc 基础统计。
-**验收标准**：`analysis/analyzer.py` monitor_types 列表含上述类型且有至少一种分析路径。
+### C. analyzer 补齐 udp / process_trade / ufunc
+**现状**：这三项已在 `monitor_types` 中，但没有 `analyze_*`，`--type` choices 也不含它们。
+**目标**：各提供至少一种分析路径，并让命令行可以单独选择。
+**验收标准**：存在 `analyze_udp`、`analyze_process_trade`、`analyze_ufunc`，且 `--type` choices 含这三项；`--type all` 不再因缺少方法报错。
 
 ## 已知限制与说明
 

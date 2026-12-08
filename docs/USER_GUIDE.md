@@ -2,28 +2,27 @@
 
 ## 当前能力概述
 
-本工具是 eBPF 监控系统，基于 eBPF + BCC，支持 13 个 active 监控器与 7 个 experimental 监控器（唯一事实表见 `docs/contracts/monitors.md`；含 nic 低延时网卡针对 SWIFT-2200N）。以聚合统计模式为主（数据量大幅减少），支持控制台、CSV、Prometheus 输出。目标环境为 Kylin V10 SP3：Python 3.7.9、内核 4.19.90、x86_64。
+本工具是 eBPF 监控系统，基于 eBPF + BCC，支持 13 个 active 监控器与 7 个 experimental 监控器（唯一事实表见 `docs/contracts/monitors.md`）。以聚合统计模式为主，输出是控制台和 CSV。`PROMETHEUS_CONFIG` 只做声明式字段提取，没有 HTTP exporter。目标环境为 Kylin V10 SP3：Python 3.7.9、内核 4.19.90、x86_64。运行用系统 Python 与系统包 `python3-bpfcc`，不要 `pip install bcc`。
 
 **已支持监控器**（当前真实状态）：
 - active：exec、open、bio、syscall、kfunc（内核 kprobe）、interrupt、page_fault、context_switch、udp（方向/延迟/端口过滤）、shm（竞争率）、特定进程（process_trade，专用）、nic（低延时网卡）、ufunc（用户态 uprobe，默认 disabled）。
-- experimental：fdcount、cache_miss、memory_pressure、queue_depth、tcp_connection、tcp_full、system_summary；未接入默认配置，选中前先补齐 C 程序并重新验收。
+- experimental：fdcount、cache_miss、memory_pressure、queue_depth、tcp_connection、tcp_full、system_summary。都未接入默认配置。fdcount 有 C 文件；其余缺 C 程序，选中后不保证能加载。
 
-**nic（低延时网卡）**：已实现（队列深度相关统计、缓冲区、延迟），针对 SWIFT-2200N。默认 `enabled: false`（driver-specific 符号为占位，待真实硬件验证后启用），可用 `-m nic` 显式运行。辅助采集工具 collect_nic_metrics.py 已支持 SWIFT-2200N。
+**nic（低延时网卡）**：`nic.py` / `nic.c` 已接入，探针是通用 netdev/napi。SWIFT-2200N 的 driver 符号仍是占位，`queue_events` 不是硬件队列深度。默认 `enabled: false`。`-m nic` 可以显式加载，这不等于硬件验证已通过。`analysis/collect_nic_metrics.py --product SWIFT-2200N` 只给采集结果打产品标记，不能代替真卡证据。
 
 ## 快速运行
 
 ```bash
-# 推荐使用项目 venv
-source .venv/bin/activate
-
 # 默认只跑 yaml 里 enabled 的监控器（udp、process_trade；进程名是占位）
-sudo python main.py
+sudo python3 main.py
 
-# 只跑特定监控器
-sudo python main.py -m nic,udp,process_trade
+# 只跑特定监控器。不要把 experimental 或未改进程名的配置直接拿去交易机。
+sudo python3 main.py -m udp,process_trade
 
-# 守护进程模式 + 日志
-sudo python main.py -d
+# 守护进程。PID 文件是 temp/monitor.pid
+sudo python3 main.py -d
+sudo python3 main.py --daemon-status
+sudo python3 main.py --daemon-stop
 ```
 
 配置文件：`config/monitor_config.yaml`（每监控器可配 enabled、interval、target_* 过滤、min_* 阈值等）。
@@ -38,27 +37,25 @@ sudo python main.py -d
 
 ## Prometheus + Grafana + 告警
 
-- Prometheus：`PROMETHEUS_CONFIG` 是声明式指标提取辅助；本程序**不提供 HTTP exporter，也不监听 9200**。`config/prometheus.yml` 供外部抓取自行接入。
-- Grafana：config/grafana/ 下的 dashboards 与 provisioning。
-- 告警规则：config/alert_rules.yml（当前包含 bio、syscall、shm、process_trade、nic 等）。
+本程序不提供 HTTP exporter，不监听 9200。`PROMETHEUS_CONFIG` 没有被 scrape 的端点。
 
-运行 Prometheus：
-```bash
-prometheus --config.file=config/prometheus.yml
-```
+- `config/prometheus.yml` 的 `ebpf_monitor` job 指向 `host.docker.internal:9200`。用这个文件启动 Prometheus 抓不到本程序。
+- `config/grafana/` 是仪表板与 provisioning 样例。
+- `config/alert_rules.yml` 是 PromQL 样例，含 bio、syscall、shm、process_trade、nic 等表达式。没有导出器时这些规则不会对着本程序生效。nic 规则旁的注释也写了要等指标导出之后。
+- `docs/FACTS.md` 记录 Prometheus / Grafana 镜像未在 Kylin 验证。
 
-外部 Prometheus/Grafana 的抓取与面板配置由使用方负责；本仓库只提供样例配置。
+仓库不负责部署 Prometheus 或 Grafana。
 
 ## 数据输出与分析
 
-- CSV 默认输出到 output/ 或 daily_data/（按主机名分目录）。
-- 预处理脚本：analysis/preprocess_data.sh。
-- 深度分析：
+- 运行时 CSV 写到 `output/`。按日分割用 `analysis/preprocess_data.sh`，结果在 `analysis/daily_data/<主机名>/`。
+- 有 `analyze_*` 且 `--type` 接受的类型：exec、bio、kfunc、open、syscall、interrupt、page_fault、nic。
   ```bash
   cd analysis
-  python analyzer.py --date 20260615 --type nic
+  python3 analyzer.py --date YYYYMMDD --type nic
   ```
-  analyzer 支持 exec/bio/syscall/open/kfunc/interrupt/page_fault/nic/udp/process_trade/ufunc 的接入（每次 `--type` 只能指定单个监控器，或用 `--type all` 分析全部；nic 当前为基础统计；context_switch/shm 尚未接入 analyzer）。
+- `--type all` 会遍历 `monitor_types`。该列表还含 udp、process_trade、ufunc，但这三项没有 `analyze_*`，运行时会记错误日志。context_switch、shm 不在列表中。
+- `analyze_nic` 只汇总报文数、字节、延迟和 `queue_events`，不是硬件队列深度分析。
 
 报告默认保存到 reports/<hostname>/。
 
@@ -79,17 +76,15 @@ monitors:
 
 ## 低延时网卡（nic）专项（SWIFT-2200N）
 
-- 独立监控器，系统级全量。
-- 核心指标：硬件队列深度、缓冲区占用、收发延迟（与 socket 层对比）。
-- 实现：通用 netdev/napi + tracepoint/kprobe（driver specific 符号为占位；待真实硬件验证后填充）。
-- 验证：已完成 ROADMAP Phase 2 spike（见 analysis/nic_spike_verification.md），推荐统计聚合模式。辅助使用 analysis/collect_nic_metrics.py --product SWIFT-2200N。
-- 分析：analyzer 已有 analyze_nic 基础统计。
-- 当前状态：nic.py + nic.c 已实现并集成到主流程/配置/Prometheus/告警；默认禁用，等待真实硬件上验证后再默认启用。
+- 已接入主流程和 `config/monitor_config.yaml`，默认禁用。
+- 现有探针是通用 netdev/napi。`queue_events` 与延迟来自这些软件侧探针，不是 SWIFT-2200N 硬件队列或 ring 深度。
+- `analysis/nic_spike_verification.md` 记录的是 2026-07-03 在虚拟/普通网卡上的 spike，没有 SWIFT-2200N 量化数据。
+- `analyze_nic` 只做基础汇总。告警样例里的 nic 规则没有导出器，不会对着本程序生效。
 
 ## 注意事项与限制
 
 - 必须 root 或具备 CAP_SYS_ADMIN 能力。
-- 单元测试用 mock BCC，不需要 root；真机加载/采集由 `tools/ops` 的 doctor/smoke 与 `verification/cases/` 承担。
+- 单元测试用 mock BCC，不需要 root。Kylin 上的 udp smoke 不能代替交易机证据。`verification/cases/` 目前没有归档案例。
 - 任何新能力必须遵守硬约束（BCC 路线、无愿景文档）。
 - 下一阶段工作唯一来源：docs/ROADMAP.md。
 
@@ -99,12 +94,12 @@ monitors:
 ## Trading server profile
 
 ```bash
-sudo python main.py -c config/monitor_config.trading_server.yaml
+sudo python3 main.py -c config/monitor_config.trading_server.yaml
 ```
 
-- 主配置默认启用 udp、process_trade（内核 PID 过滤，占位进程名）。本 profile 额外启用 shm，并使用 production 日志级别。
-- `process_trade` 的 `zmb_processes` / `zme_processes` 在 trading profile 中为**非空**占位；请改为真实 comm。
-- 主配置中二者皆空 = 监控全部进程（全机 `raw_syscalls`，开销大）。
+- 主配置默认启用 udp、process_trade（非空占位 comm 时启用内核 PID 过滤）。本 profile 额外启用 shm，`app.environment` 为 production，日志级别 INFO。
+- 两份配置里的 `zmb` / `zme` 都是占位，部署前改成真实 comm（内核最多 15 字符）。
+- 把 `process_trade` 的 `zmb_processes` 与 `zme_processes` 都改成空列表，会监控全部进程，并在全机 `raw_syscalls` 上记账。udp 的 `target_processes` 为空时同样是全部允许，且不启用内核 PID 过滤。
 
 ## process_trade pre-fix note
 
@@ -124,7 +119,7 @@ sudo python main.py -c config/monitor_config.trading_server.yaml
 ## Health / restart
 
 - 进程内 watchdog 可按 app 配置自动 `restart_monitor`（Factory 新建，CSV 新文件）。
-- `get_health()` 供运维/日志使用；**无**内置 Prometheus HTTP 服务（勿依赖 9200 端口 unless 自行接入）。
+- `get_health()` 每 60 秒写一行 `health_snapshot` 日志。没有 Prometheus HTTP 服务。
 
 ## CSV retention
 

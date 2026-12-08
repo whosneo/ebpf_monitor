@@ -1,8 +1,9 @@
-# SWIFT-2200N 低延时网卡验证 Spike 报告（Phase 2）
+# nic spike 记录
 
-**日期**：2026-07-03  
-**型号**：SWIFT-2200N Pro（中科驭数 YUSUR，PCI vendor 1f47）  
-**目标**：验证 eBPF 系统级全量监控在真实低延时网卡上的数据量与可行性。重点：延迟、硬件队列深度、缓冲区。
+**观察日期**：2026-07-03  
+**文档对齐**：2026-12-08
+
+本文件不是 SWIFT-2200N 真机验收。2026-07-03 的观察来自虚拟/普通网卡。`nic.py` / `nic.c` 后来已接入主流程，但 driver 符号仍是占位，本文件没有该网卡的量化数据。当前缺口见 `docs/ROADMAP.md` 目标 B。
 
 ## 已完成的最小 spike 代码
 
@@ -27,17 +28,17 @@
 理由（基于设计与类似 udp 经验）：
 - 低延时卡（<2us 路径）下每秒报文量可能极大（10G+ 线速、小包）。
 - 事件模式（perf buffer）容易丢数据、CPU 抖动。
-- 聚合后每 2s 输出一次，数据量大幅降低（90%+），适合 CSV/Prometheus。
+- 聚合后按 interval 输出，数据量低于逐包事件。输出通路是 CSV，不是 Prometheus。
 - 队列深度/缓冲趋势适合定期采样。
 
-如果 spike 实测显示特定指标需要更高分辨率，可在正式实现中增加混合模式（关键 spike 事件单独输出）。
+这次 spike 没有改成事件模式。当前 `nic` 仍是统计聚合。
 
 ## 如何在真实 SWIFT-2200N 硬件上运行验证
 
 1. 确保环境：
    - 安装 SWIFT-2200N 驱动（中科驭数提供标准驱动）
    - 加载对应 iface（lspci -nn 应看到 1f47:xxxx）
-   - python + bcc（或通过项目 venv）
+   - Kylin 系统 Python 3.7 与系统包 `python3-bpfcc`。不要 `pip install bcc`。
 
 2. 采集基线（硬件指标）：
    ```bash
@@ -45,10 +46,11 @@
    python collect_nic_metrics.py --product SWIFT-2200N -i eth0,eth1 -o ./nic_metrics
    ```
 
-3. 启动 spike 监控（临时使用）：
-   - 当前使用完整框架时：待 nic.py 实现后 `sudo python main.py -m nic`
-   - 快速验证（手动加载示例，后续替换为正式 monitor）：
-     使用 bcc python 片段直接 attach nic.c 的 map 并定期 pop（见下文）。
+3. 加载现有监控器（driver 符号仍是占位，不能把这次加载写成硬件通过）：
+   ```bash
+   sudo python3 main.py -m nic
+   ```
+   下文的手动 BCC 片段是 2026-07-03 spike 时的加载示例，不是当前推荐入口。
 
 4. 量化数据量：
    - 观察：
@@ -102,35 +104,19 @@ except KeyboardInterrupt:
     pass
 ```
 
-运行：`python spike_harness.py` （需 root + bcc + nic.c 存在）
+下面的片段没有单独落成仓库文件。当前入口是 `sudo python3 main.py -m nic`，不是这个临时脚本。
 
 ## 模拟 / 预期结果（虚拟环境观察 + 真实卡预期）
 
-**虚拟/普通网卡环境**（当前测试，2026-07-03）：
+**虚拟/普通网卡环境**（2026-07-03 的观察，不是当前交易机结果）：
 - 包率低，聚合输出每周期 <10 行。
 - queue_events 主要来自 dev_queue_xmit / napi 占位。
 - 使用 `--product SWIFT-2200N` 运行 collect_nic_metrics 成功打标并采集 sysctl/softnet/queues 等（见 output 或终端输出）。真实 SWIFT-2200N 上 ring/channels/ethtool 将更丰富。
 
-**SWIFT-2200N 真实交易环境预期**：
-- 小包高频（行情/订单），单方向 count 可能每秒 10k~100k+。
-- 聚合后输出仍可控（每周期几十~几百行）。
-- latency 分布会非常低（us 级），P99 重要。
-- queue depth / ring 需结合 collect_nic_metrics 看 ethtool current/max + BQL inflight。
-- 若 bypass 路径存在，标准探针覆盖率需验证（可能只捕获 fallback 路径）。
+下面这些数字没有在 SWIFT-2200N 上测过，不能当结果引用：当时估计小包路径计数可能很高，聚合后行数未知，硬件队列深度未采集，旁路流量是否可见也未验证。`nic_stats` 的 `max_entries` 仍是代码里的 10240，没有高频压测数据。
 
-**风险与观察点**：
-- 旁路库导致部分流量不可见 → 需与用户态库日志或 vendor 指标交叉验证。
-- 高频下 map 大小（当前 10240）是否够 → 必要时增大。
-- CPU 影响 < 1-2% 目标。
+## 这份记录能证明什么
 
-## 结论与输入给后续阶段
-
-- 模式推荐：**统计聚合**（默认 2s interval）。
-- 最小代码已交付（nic.c）。
-- 型号已更新 ROADMAP。
-- 下一步（继续按序）：Phase 4 测试框架 + Phase 5 分析增强 → Phase 3 正式 NicMonitor（nic.py + 完善 nic.c + 配置集成）。
-
-报告位置：analysis/nic_spike_verification.md
-可附加真实运行的 nic_metrics_*.json / csv 作为证据。
-
-**下一步行动**：在有 SWIFT-2200N 的服务器上执行以上步骤，补充实际量化数字到本报告。
+- 2026-07-03 在虚拟/普通网卡上，统计聚合输出量很小，`queue_events` 来自软件侧占位探针。
+- 当前代码已有 `src/monitors/nic.py`、`src/ebpf/nic.c`、配置节和 `analyze_nic` 基础汇总。
+- 不能证明 SWIFT-2200N 的队列深度、ring 或 driver 符号可用。那部分仍缺量化证据。

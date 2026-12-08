@@ -22,6 +22,8 @@
 | prometheus | `prom/prometheus:v2.51.0` | `docker-compose.yml` | 未在 Kylin 验证 |
 | grafana | `grafana/grafana:10.4.0` | `docker-compose.yml` | 未在 Kylin 验证 |
 
+`config/prometheus.yml` 的 `ebpf_monitor` job 指向 `host.docker.internal:9200`。本程序不监听该端口，所以上表两行镜像即使启动，也抓不到监控进程。
+
 ## 依赖锁定
 
 - `requirements.txt`：Kylin Python 3.7.9 的运行时依赖范围；`bcc` 由系统包提供，不从 PyPI 锁定。

@@ -8,7 +8,9 @@
 
 ## 背景
 
-项目文档长期缺乏系统整理，包含大量过时信息和 AI 生成的规划内容。代码库实际能力已演进（新增 udp、shm、process_trade 等交易专用监控器，完整的 Prometheus + Grafana + 告警集成），但文档严重滞后且混杂“下一阶段工作规划”、“长期愿景”等无法验证的内容。
+项目文档长期缺乏系统整理，包含大量过时信息和 AI 生成的规划内容。决策当时的文档把 udp、shm、process_trade 以及 Prometheus + Grafana + 告警写成了已集成能力，但文档滞后，并混有无法验证的规划内容。
+
+**现状注记（2026-12-08，不改本 ADR 的决策）**：没有内置 Prometheus HTTP exporter。`config/prometheus.yml` 的抓取目标 `host.docker.internal:9200` 没有对应服务。当前能力以 `docs/ROADMAP.md` 与 `docs/contracts/monitors.md` 为准。
 
 本次通过结构化 grilling 过程，对文档重构、项目身份、硬约束和工作优先级达成一致。
 
