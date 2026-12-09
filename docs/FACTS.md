@@ -13,7 +13,7 @@
 | PyYAML | **>=6**；Kylin 实际 6.0.1 | `requirements.txt` | Kylin 3.7.9 |
 | psutil | 运行时 **>=5.4,<6**；Kylin 5.4.3 | `requirements.txt` | Kylin 3.7.9 |
 | pytest | **7.x** | `requirements-dev.txt` | Kylin 7.4.4 |
-| pandas | **>=1.3,<2**；Kylin 1.3.5 | `analysis/requirements.txt` | Kylin 3.7.9 |
+| pandas | 运行时 **>=1.3,<2**（Kylin 1.3.5）；离线分析单测 **>=1.3,<3**（CI 3.11 解析 2.x） | `analysis/requirements.txt`、`requirements-dev.txt` | Kylin 3.7.9 + CI 3.11 |
 | numpy | **>=1.21,<1.22**；Kylin 1.21.6 | `analysis/requirements.txt` | Kylin 3.7.9 |
 | matplotlib | **>=3.5,<3.6**；Kylin 3.5.3 | `analysis/requirements.txt` | Kylin 3.7.9 |
 | seaborn | **>=0.11,<0.13**；Kylin 0.12.2 | `analysis/requirements.txt` | Kylin 3.7.9 |
