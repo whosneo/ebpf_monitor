@@ -123,6 +123,7 @@ sudo python3 main.py -c config/monitor_config.trading_server.yaml
 
 - 进程内 watchdog 可按 app 配置自动 `restart_monitor`（Factory 新建，CSV 新文件）。
 - `get_health()` 每 60 秒写一行 `health_snapshot` 日志。没有 Prometheus HTTP 服务。
+- 内核 PID 过滤开着但一个目标进程都没匹配到时，健康状态是 `degraded`，日志里有 `target_not_running`。过滤保持开启，不会因此改成全机采集。
 
 ## CSV retention
 

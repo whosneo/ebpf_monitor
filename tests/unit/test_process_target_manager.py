@@ -1,6 +1,7 @@
 #!/usr/bin/env python
 """Unit tests for ProcessTargetManager and pid_allow resync ordering."""
 
+import logging
 from unittest.mock import MagicMock
 
 from src.utils.log_throttle import LogThrottle
@@ -68,6 +69,53 @@ def test_sync_pid_allow_map_uses_write_then_delete():
     assert 10 in tbl
     assert 20 in tbl
     assert 5 not in tbl
+
+def _pid_allow_table():
+    class Tbl(dict):
+        def keys(self):
+            return list(dict.keys(self))
+
+        def update(self, k, v):
+            self[k] = v
+
+        def pop(self, k):
+            return dict.pop(self, k)
+
+    return Tbl()
+
+
+def test_sync_empty_pid_set_warns_once_and_keeps_targets():
+    logger = MagicMock()
+    ptm = ProcessTargetManager(["zmb"], logger)
+    ptm._pids = set()
+    ptm._last_refresh = 1e18
+    bpf = MagicMock()
+    bpf.get_table.return_value = _pid_allow_table()
+
+    ptm.sync_pid_allow_map(bpf, "pid_allow")
+    ptm.sync_pid_allow_map(bpf, "pid_allow")
+
+    warnings = [
+        call for call in logger.log.call_args_list
+        if call[0] and call[0][0] == logging.WARNING
+        and "pid_filter_empty" in str(call[0][1])
+    ]
+    assert len(warnings) == 1
+    assert "target_not_running" in warnings[0][0]
+    assert ptm.targets_nonempty is True
+
+
+def test_sync_without_targets_does_not_warn_empty_filter():
+    logger = MagicMock()
+    ptm = ProcessTargetManager([], logger)
+    ptm._last_refresh = 1e18
+    bpf = MagicMock()
+    bpf.get_table.return_value = _pid_allow_table()
+    ptm.sync_pid_allow_map(bpf, "pid_allow")
+    assert not any(
+        "pid_filter_empty" in str(call) for call in logger.log.call_args_list
+    )
+
 
 def test_refresh_flushes_expired_summary_without_new_error():
     logger = MagicMock()

@@ -1,6 +1,7 @@
 #!/usr/bin/env python
 """Unit tests for udp/nic/shm target_processes filtering."""
 
+import time
 from unittest.mock import MagicMock
 
 from src.monitors.udp import UdpMonitor
@@ -52,6 +53,47 @@ def test_udp_extra_cflags_with_targets(monitor_context):
     }
     m = UdpMonitor(monitor_context, cfg)
     assert "-DENABLE_PID_FILTER=1" in m.get_extra_cflags()
+
+
+def test_udp_empty_pid_filter_is_degraded_but_stays_enabled(monitor_context):
+    cfg = {
+        "enabled": True,
+        "interval": 2.0,
+        "target_processes": ["zmb"],
+        "min_packet_size": 0,
+    }
+    m = UdpMonitor(monitor_context, cfg)
+    m._ptm._pids = set()
+    m._ptm._last_refresh = 1e18
+    m.running = True
+    m.last_success_ts = time.time()
+
+    health = m.get_health()
+
+    assert health["state"] == "degraded"
+    assert health["pid_filter_enabled"] is True
+    assert health["pid_match_count"] == 0
+    assert health["reason_category"] is None
+    assert "-DENABLE_PID_FILTER=1" in m.get_extra_cflags()
+
+
+def test_udp_matched_pids_stay_healthy(monitor_context):
+    cfg = {
+        "enabled": True,
+        "interval": 2.0,
+        "target_processes": ["zmb"],
+        "min_packet_size": 0,
+    }
+    m = UdpMonitor(monitor_context, cfg)
+    m._ptm._pids = {10}
+    m._ptm._last_refresh = 1e18
+    m.running = True
+    m.last_success_ts = time.time()
+
+    health = m.get_health()
+
+    assert health["state"] == "healthy"
+    assert health["pid_match_count"] == 1
 
 def test_nic_filters_target_processes(monitor_context):
     cfg = {

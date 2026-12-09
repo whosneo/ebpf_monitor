@@ -646,8 +646,10 @@ class BaseMonitor(ABC):
         """自健康快照（无 Prometheus exporter）。
 
         ``last_success_age_s`` 在从未成功时为 None，不能写成 0；调用方必须
-        区分 unknown 与 zero。状态优先级：disabled > failed > degraded >
-        healthy > starting/stopped。
+        区分 unknown 与 zero。``pid_match_count`` 在未启用内核 PID 过滤时为
+        None，不是 0。状态优先级：disabled > failed > degraded >
+        healthy > starting/stopped。过滤开启且匹配 PID 为 0 时，正在运行的
+        监控器是 degraded，不写 reason_category。
         """
         output_drops = 0
         try:
@@ -688,6 +690,10 @@ class BaseMonitor(ABC):
             state = STATE_FAILED
         elif errors or map_errors or output_drops or output_errors:
             state = STATE_DEGRADED
+        elif running and self._pid_filter_is_empty():
+            # 空采集仍会刷新 last_success。过滤开着且 0 个 PID 时不能报 healthy。
+            # 不写 reason_category，避免把还能在进程出现后恢复的监控器钉成 failed。
+            state = STATE_DEGRADED
         elif running:
             state = STATE_HEALTHY
         else:
@@ -708,7 +714,28 @@ class BaseMonitor(ABC):
             "output_error_count": output_errors,
             "reason_category": reason,
             "cleaned_up": getattr(self, "_cleaned_up", False),
+            "pid_filter_enabled": self._pid_filter_enabled_flag(),
+            "pid_match_count": self._pid_match_count(),
         }
+
+    def _pid_filter_enabled_flag(self):
+        return bool(getattr(self, "_pid_filter_enabled", False))
+
+    def _pid_match_count(self):
+        """内核 PID 过滤未启用时返回 None，不用 0 表示「未过滤」。"""
+        if not self._pid_filter_enabled_flag():
+            return None
+        ptm = getattr(self, "_ptm", None)
+        if ptm is None:
+            return 0
+        try:
+            return len(ptm.get_pids())
+        except Exception:
+            return 0
+
+    def _pid_filter_is_empty(self):
+        count = self._pid_match_count()
+        return count == 0
 
     def cleanup(self):
         """清理资源（幂等操作）"""

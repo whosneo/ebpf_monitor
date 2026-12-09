@@ -72,3 +72,13 @@ def test_soft_wait_is_not_healthy(monitor_context, sample_config):
 def test_disabled_monitor_is_disabled(monitor_context):
     monitor = HealthDummy(monitor_context, {"enabled": False})
     assert monitor.get_health()["state"] == "disabled"
+
+
+def test_pid_filter_off_count_is_null(monitor_context, sample_config):
+    monitor = HealthDummy(monitor_context, sample_config)
+    monitor.running = True
+    monitor.last_success_ts = time.time()
+    health = monitor.get_health()
+    assert health["state"] == "healthy"
+    assert health["pid_filter_enabled"] is False
+    assert health["pid_match_count"] is None

@@ -19,6 +19,7 @@
 | `map_missing` / `map_lookup_failed` | 统计 map 不存在或读取失败 | 监控器降级/失败 |
 | `collect_failed` | 采集循环异常 | 监控器降级 |
 | `target_not_found` | 配置的目标进程不存在 | 软等待或降级，不伪造成功 |
+| `target_not_running` | 内核 PID 过滤已开，但当前没有匹配 PID | 60 秒节流警告；健康 `degraded`；不关闭过滤，不把 `reason_category` 钉成 `failed` |
 | `uprobe_symbol_missing` | 运维提供的 binary/符号不存在 | ufunc 软失败，其他监控器不受影响 |
 | `no_success` | 超过一个周期没有成功采集 | 健康 `degraded`/`failed`，watchdog 可重启 |
 | `monitor_load_failed` / `monitor_start_failed` | 加载或启动失败 | 监控器失败 |
@@ -27,7 +28,7 @@
 | `restart_failed` / `cleanup_failed` | 重启或清理失败 | 保留旧实例或标记降级 |
 | `output_io_failed` / `output_dropped` | CSV/控制台写入失败或队列丢弃 | 健康 `degraded`，不得把丢弃写成 0 |
 
-软失败只允许用于已声明的可选能力（当前为 `ufunc` 的 uprobe、`nic` 的 driver-specific 探针），且必须写入 `reason_category`；不得用软失败掩盖配置错误、权限问题或代码缺陷。软等待（如 `ufunc.waiting_for_process`）在 `get_health()` 中只能是 `starting`（从未成功）或 `degraded`（曾成功后又等待），不得报 `healthy`。
+软失败只允许用于已声明的可选能力（当前为 `ufunc` 的 uprobe、`nic` 的 driver-specific 探针），且必须写入 `reason_category`；不得用软失败掩盖配置错误、权限问题或代码缺陷。软等待（如 `ufunc.waiting_for_process`）在 `get_health()` 中只能是 `starting`（从未成功）或 `degraded`（曾成功后又等待），不得报 `healthy`。内核 PID 过滤开启且 `pid_match_count == 0` 时，正在运行的监控器是 `degraded`，不得报 `healthy`；这不是永久失败，不写 `reason_category`。
 
 ## 健康快照
 
@@ -48,6 +49,8 @@
 | `output_error_count` | int | CSV/控制台写入与刷新失败累计 |
 | `reason_category` | string \| null | 最近失败/降级类别；软等待也在这里写明原因 |
 | `cleaned_up` | bool | 资源是否已清理 |
+| `pid_filter_enabled` | bool | 是否启用内核 PID 过滤 |
+| `pid_match_count` | int \| null | 当前匹配 PID 数；未启用过滤为 `null`，不是 0 |
 
 `eBPFMonitor.get_health()` 额外返回进程级 `state`、`reason_category`、`running`、`watchdog_enabled`、`monitors`、`start_time` 与 `log`（日志文件路径及 `write_errors`/`prune_errors`）。进程状态按监控器状态聚合：任一 `failed` → `failed`；否则任一 `degraded` → `degraded`；全部 `healthy` → `healthy`；未运行 → `stopped`；其余 → `starting`。
 

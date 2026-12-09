@@ -10,7 +10,12 @@ import logging
 import os
 import time
 
-from .error_taxonomy import COLLECT_FAILED, MAP_LOOKUP_FAILED, MAP_MISSING
+from .error_taxonomy import (
+    COLLECT_FAILED,
+    MAP_LOOKUP_FAILED,
+    MAP_MISSING,
+    TARGET_NOT_RUNNING,
+)
 from .log_throttle import LogThrottle
 
 
@@ -138,6 +143,18 @@ class ProcessTargetManager:
             return
         self._maybe_refresh()
         new_set = set(self._pids) if self._target_comms else set()
+        if self._target_comms and not new_set:
+            # 过滤已开且一个 PID 都没有：内核会丢掉全部事件。只警告，不关过滤。
+            self._log_throttle.emit(
+                self.logger,
+                "pid_filter_empty",
+                logging.WARNING,
+                "pid_filter_empty category=%s comms=%s pid_match_count=%s",
+                TARGET_NOT_RUNNING,
+                ",".join(sorted(self._target_comms)),
+                0,
+                category=TARGET_NOT_RUNNING,
+            )
         try:
             table = bpf.get_table(map_name)
         except Exception as e:
