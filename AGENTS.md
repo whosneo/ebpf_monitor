@@ -6,7 +6,7 @@
 
 - 本仓库是 **eBPF + BCC** 监控系统：Python 监控器 + `src/ebpf/*.c`，通过 kprobe/tracepoint 采集，`ufunc` 额外允许 BCC uprobe。
 - 目标环境固定为 **Kylin V10 SP3 / Python 3.7.9 / 内核 4.19.90 / x86_64**；离线分析工具同样在 Python 3.7.9 运行。不增加跨发行版或旧版本分支。
-- 当前 **13 个 active 监控器**与 **7 个 experimental 监控器**。注册名、C 文件、map、配置、测试与 analyzer 支持的唯一事实表是 `docs/contracts/monitors.md`；README/ROADMAP/ARCHITECTURE 只引用，不维护第二份清单。
+- 当前 **13 个 active 监控器**与 **3 个 experimental 监控器**。注册名、C 文件、map、配置、测试与 analyzer 支持的唯一事实表是 `docs/contracts/monitors.md`；README/ROADMAP/ARCHITECTURE 只引用，不维护第二份清单。
 - 硬约束：不迁移 CO-RE / libbpf；BCC attach 路径不变。见 `docs/adr/0001-documentation-strategy-and-core-constraints.md`。
 
 ## 执行策略

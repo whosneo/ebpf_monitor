@@ -4,13 +4,13 @@
 [![Platform](https://img.shields.io/badge/platform-Kylin%20V10-orange)](https://www.kylinos.cn/)
 [![Kernel](https://img.shields.io/badge/kernel-4.19-blue)](https://www.kernel.org/)
 
-基于 eBPF + BCC 的 eBPF 监控系统。当前支持 13 个 active 监控器（含 ufunc 用户态函数、nic 低延时网卡 for SWIFT-2200N：exec、open、bio、syscall、kfunc、interrupt、page_fault、context_switch、udp、shm、process_trade、nic、ufunc），另有 7 个 experimental 监控器；唯一事实表见 `docs/contracts/monitors.md`。以聚合统计模式为主，支持控制台/CSV 输出（PROMETHEUS_CONFIG 辅助；无内置 HTTP exporter）。
+基于 eBPF + BCC 的 eBPF 监控系统。当前支持 13 个 active 监控器（含 ufunc 用户态函数、nic 低延时网卡 for SWIFT-2200N：exec、open、bio、syscall、kfunc、interrupt、page_fault、context_switch、udp、shm、process_trade、nic、ufunc），另有 3 个 experimental 监控器；唯一事实表见 `docs/contracts/monitors.md`。以聚合统计模式为主，支持控制台/CSV 输出（PROMETHEUS_CONFIG 辅助；无内置 HTTP exporter）。
 
 **nic（低延时网卡）**：代码已接入（通用 netdev/napi 统计，针对 SWIFT-2200N 的 driver 符号仍是占位），默认 `enabled: false`。没有 SWIFT-2200N 量化证据，不要当成硬件监控已可用。
 
 ## 当前真实状态
 
-- **监控器**：见 `docs/contracts/monitors.md`（13 active + 7 experimental，含 ufunc、ProcessTargetManager、watchdog/CSV retention）。默认配置只启用 udp、process_trade（占位进程名）；无 PID 过滤的系统级探针默认关闭。nic / ufunc / shm 默认禁用。
+- **监控器**：见 `docs/contracts/monitors.md`（13 active + 3 experimental，含 ufunc、ProcessTargetManager、watchdog/CSV retention）。默认配置只启用 udp、process_trade（占位进程名）；无 PID 过滤的系统级探针默认关闭。nic / ufunc / shm 默认禁用。
 - **输出**：控制台与 CSV。`PROMETHEUS_CONFIG` 只是声明式字段提取，没有 HTTP exporter，不监听 9200。`config/prometheus.yml` 仍把抓取目标写成 `host.docker.internal:9200`，按该文件启动 Prometheus 抓不到本程序。
 - **架构**：依赖注入（ApplicationContext），监控器通过 @register_monitor 自动注册，声明式 CONFIG_SCHEMA + CSV/CONSOLE/PROMETHEUS_CONFIG。
 - **硬约束**：目标环境固定为 Kylin V10 SP3 / Python 3.7.9 / 内核 4.19.90 / x86_64；使用 BCC + kprobe/tracepoint（ufunc 为 BCC uprobe）；不迁移 CO-RE。

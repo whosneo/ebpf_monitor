@@ -1,22 +1,20 @@
 #!/usr/bin/env python
-"""磁盘队列深度监控器
+"""进程侧磁盘队列深度。
 
-使用已有的 bio monitor tracepoint（block:rq_issue/block:rq_complete）
-计算每个进程的平均队列深度和利用率。
-
-统计维度：
-- (进程名) -> (队列深度计数, 总字节数, 平均延迟)
+独立 BPF 程序，map 为 queue_depth_stats，不读取 bio 的 bio_stats。
+avg_queue_depth 是完成请求在 issue 时的平均 inflight，不是硬件队列深度。
+平均延迟由 total_ns/count 在用户态计算。
 """
-
-import time
 
 from .base import BaseMonitor
 from ..utils.decorators import register_monitor
 from ..utils.monitor_data_utils import MonitorDataUtils
+from ..utils.process_target_manager import decode_comm
+
 
 @register_monitor("queue_depth")
 class QueueDepthMonitor(BaseMonitor):
-    """磁盘队列深度监控器 - 追踪磁盘I/O队列深度"""
+    """磁盘 inflight 深度。不是硬件队列。"""
 
     CONFIG_SCHEMA = {
         "interval": {
@@ -27,49 +25,65 @@ class QueueDepthMonitor(BaseMonitor):
         }
     }
 
-    # 统计 map 名必须与 C 端 bio monitor 保持一致（D24 约定）
-    STATS_TABLES = [("bio_stats", "default")]
+    STATS_TABLES = [("queue_depth_stats", "default")]
 
     CSV_COLUMNS = [
-        ("timestamp", "timestamp"),
-        ("time_str", "time_str"),
         ("comm", "comm"),
-        ("queue_depth", "queue_depth"),
+        ("count", "count"),
         ("total_bytes", "total_bytes"),
+        ("avg_queue_depth", "avg_queue_depth"),
         ("avg_latency_us", "avg_latency_us"),
+        ("min_latency_us", "min_latency_us"),
+        ("max_latency_us", "max_latency_us"),
     ]
 
     CONSOLE_FORMAT = (
-        "{:<16} {:>8} {:>10} {:>10}",
-        ["comm", "queue_depth", "total_bytes", "avg_latency_us"],
-        ["COMM", "QUEUE_DEPTH", "BYTES", "AVG_US"],
+        "{:<16} {:>8} {:>10} {:>8.1f} {:>10.1f}",
+        [
+            "comm",
+            "count",
+            "total_bytes",
+            "avg_queue_depth",
+            "avg_latency_us",
+        ],
+        ["COMM", "COUNT", "BYTES", "AVG_QD", "AVG_US"],
     )
 
     PROMETHEUS_CONFIG = {
         "labels": [("comm", "comm")],
         "metrics": [
-            ("queue_depth", "gauge", "Avg disk queue depth", "queue_depth", None),
+            (
+                "disk_inflight_avg",
+                "gauge",
+                "Average inflight at block_rq_issue, not hardware queue depth",
+                "avg_queue_depth",
+                None,
+            ),
         ],
     }
 
     def _initialize(self, config):
-        """初始化磁盘队列深度监控器"""
         self.interval = int(config.get("interval") or 2)
 
     def should_collect(self, key, value):
-        """始终收集"""
         return True
 
     def _normalize_stat_row(self, stat_data, record_type):
-        """从stat_data中提取字段；未找到键时返回默认值"""
         out = dict(stat_data)
-        # 确保所有声明式列都有默认值
-        for col in ["comm", "queue_depth", "total_bytes", "avg_latency_us"]:
-            if col not in out:
-                out[col] = "" if col == "comm" else 0
-        # 确保时间字段存在
-        if "timestamp" not in out:
-            out["timestamp"] = time.time()
-        if "time_str" not in out:
-            out["time_str"] = MonitorDataUtils.format_timestamp(out["timestamp"])
+        count = int(out.get("count") or 0)
+        out["comm"] = decode_comm(out.get("comm", ""))
+        out["count"] = count
+        out["total_bytes"] = int(out.get("total_bytes") or 0)
+        out["avg_queue_depth"] = MonitorDataUtils.calc_queue_depth_avg(
+            int(out.get("total_depth") or 0), count
+        )
+        out["avg_latency_us"] = MonitorDataUtils.calc_avg_latency_us(
+            int(out.get("total_ns") or 0), count
+        )
+        out["min_latency_us"] = MonitorDataUtils.calc_min_latency_us(
+            int(out.get("min_ns") or 0)
+        )
+        out["max_latency_us"] = MonitorDataUtils.calc_max_latency_us(
+            int(out.get("max_ns") or 0)
+        )
         return out

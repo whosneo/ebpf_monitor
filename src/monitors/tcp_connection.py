@@ -1,30 +1,14 @@
 #!/usr/bin/env python
-"""TCP连接状态监控器
+"""TCP 状态变迁监控器。
 
-使用 BCC kprobe/tracepoint 监控 TCP 连接状态变迁，
-统计各状态连接数量和持久时长。
-
-监控的 TCP 状态：
-- TCP_ESTABLISHED:  established
-- TCP_SYN_SENT:     syn sent
-- TCP_SYN_RECV:     syn received
-- TCP_FIN_WAIT1:    fin wait1
-- TCP_FIN_WAIT2:    fin wait2
-- TCP_TIME_WAIT:    time wait
-- TCP_CLOSE:        closed
-- TCP_CLOSE_WAIT:   close wait
-- TCP_LAST_ACK:     last ack
-- TCP_LISTEN:       listening
-- TCP_CLOSING:      closing
+挂 sock:inet_sock_set_state，按 (old_state, new_state) 计数。
+transition_count 是 attach 之后观察到的变迁次数，不是当前连接数。
+attach 前已经存在的 socket 不会出现。
 """
-
-import time
 
 from .base import BaseMonitor
 from ..utils.decorators import register_monitor
-from ..utils.monitor_data_utils import MonitorDataUtils
 
-# TCP状态常量（与内核tcp.h保持一致）
 TCP_ESTABLISHED = 1
 TCP_SYN_SENT = 2
 TCP_SYN_RECV = 3
@@ -36,6 +20,7 @@ TCP_CLOSE_WAIT = 8
 TCP_LAST_ACK = 9
 TCP_LISTEN = 10
 TCP_CLOSING = 11
+TCP_NEW_SYN_RECV = 12
 
 TCP_STATE_STR = {
     TCP_ESTABLISHED: "ESTABLISHED",
@@ -49,11 +34,20 @@ TCP_STATE_STR = {
     TCP_LAST_ACK: "LAST_ACK",
     TCP_LISTEN: "LISTEN",
     TCP_CLOSING: "CLOSING",
+    TCP_NEW_SYN_RECV: "NEW_SYN_RECV",
 }
+
+
+def state_to_str(state):
+    try:
+        return TCP_STATE_STR.get(int(state), "UNKNOWN")
+    except (TypeError, ValueError):
+        return "UNKNOWN"
+
 
 @register_monitor("tcp_connection")
 class TcpConnectionMonitor(BaseMonitor):
-    """TCP连接状态监控器 - 追踪 TCP 连接状态变迁"""
+    """TCP 状态变迁计数。不是连接存量。"""
 
     CONFIG_SCHEMA = {
         "interval": {
@@ -64,52 +58,48 @@ class TcpConnectionMonitor(BaseMonitor):
         }
     }
 
-    # 统计 map 名必须与 C 端 BPF 程序保持一致（D24 约定）
-    STATS_TABLES = [("tcp_stats", "default")]
+    STATS_TABLES = [("tcp_transition_stats", "default")]
 
     CSV_COLUMNS = [
-        ("timestamp", "timestamp"),
-        ("time_str", "time_str"),
-        ("state", "state"),
-        ("state_str", "state_str"),
-        ("count", "count"),
-        ("total_ns", "total_ns"),
+        ("old_state", "old_state"),
+        ("old_state_str", "old_state", state_to_str),
+        ("new_state", "new_state"),
+        ("new_state_str", "new_state", state_to_str),
+        ("transition_count", "transition_count"),
     ]
 
     CONSOLE_FORMAT = (
-        "{:<8} {:>6} {:>8} {:>10}",
-        ["state", "state_str", "count", "total_ns"],
-        ["STATE", "STATE_STR", "COUNT", "TOTAL_NS"],
+        "{:<14} {:<14} {:>10}",
+        [
+            ("old_state", state_to_str),
+            ("new_state", state_to_str),
+            "transition_count",
+        ],
+        ["OLD", "NEW", "TRANSITIONS"],
     )
 
     PROMETHEUS_CONFIG = {
-        "labels": [("state", "state")],
+        "labels": [("old_state", "old_state"), ("new_state", "new_state")],
         "metrics": [
-            ("tcp_connections", "gauge", "TCP connections per state", "count", None),
+            (
+                "tcp_state_transitions",
+                "counter",
+                "Observed TCP state transitions, not live connections",
+                "transition_count",
+                None,
+            ),
         ],
     }
 
     def _initialize(self, config):
-        """初始化 TCP 连接监控器"""
         self.interval = int(config.get("interval") or 5)
 
     def should_collect(self, key, value):
-        """始终收集"""
         return True
 
     def _normalize_stat_row(self, stat_data, record_type):
-        """从stat_data中提取字段；未找到键时返回默认值"""
         out = dict(stat_data)
-        # 确保所有声明式列都有默认值
-        for col in ["state", "state_str", "count", "total_ns"]:
-            if col not in out:
-                out[col] = 0 if col != "state_str" else "UNKNOWN"
-        # 确保时间字段存在
-        if "timestamp" not in out:
-            out["timestamp"] = time.time()
-        if "time_str" not in out:
-            out["time_str"] = MonitorDataUtils.format_timestamp(out["timestamp"])
-        # 将数字状态码转换为字符串
-        if isinstance(out.get("state"), int) and out["state"] in TCP_STATE_STR:
-            out["state_str"] = TCP_STATE_STR[out["state"]]
+        out["old_state"] = int(out.get("old_state") or 0)
+        out["new_state"] = int(out.get("new_state") or 0)
+        out["transition_count"] = int(out.get("transition_count") or 0)
         return out

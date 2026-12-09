@@ -25,9 +25,5 @@
 | nic | active | statistical | src/ebpf/nic.c | nic_stats | yes | tests/unit/test_nic_monitor.py | yes | 默认 disabled；driver 符号占位；analyze_nic 仅基础汇总 |
 | ufunc | active | statistical | src/ebpf/ufunc.c | ufunc_stats | yes | tests/unit/test_ufunc_monitor.py | yes | 默认 disabled；BCC uprobe；软失败；analyze_ufunc 按函数汇总次数与延迟 |
 | fdcount | experimental | statistical | src/ebpf/fdcount.c | pid_fd_count | missing | tests/unit/test_fdcount_monitor.py | no | 未接入默认配置 |
-| cache_miss | experimental | statistical | - | cache_stats | missing | tests/unit/test_cache_monitor.py | no | 缺 C 程序 |
-| memory_pressure | experimental | statistical | - | pressure_stats | missing | tests/unit/test_memory_pressure_monitor.py | no | 缺 C 程序 |
-| queue_depth | experimental | statistical | - | bio_stats | missing | tests/unit/test_queue_depth_monitor.py | no | 缺 C 程序；依赖 bio 的 map |
-| tcp_connection | experimental | statistical | - | tcp_stats | missing | tests/unit/test_tcp_connection_monitor.py | no | 缺 C 程序 |
-| tcp_full | experimental | statistical | - | tcp_full_stats | missing | tests/unit/test_tcp_full_monitor.py | no | 缺 C 程序 |
-| system_summary | experimental | statistical | - | system_stats | missing | tests/unit/test_system_summary_monitor.py | no | 缺 C 程序 |
+| queue_depth | experimental | statistical | src/ebpf/queue_depth.c | queue_depth_stats | missing | tests/unit/test_queue_depth_monitor.py | no | 独立 map，不是 bio_stats；avg_queue_depth 是 issue 时 inflight 均值，不是硬件队列 |
+| tcp_connection | experimental | statistical | src/ebpf/tcp_connection.c | tcp_transition_stats | missing | tests/unit/test_tcp_connection_monitor.py | no | sock:inet_sock_set_state 变迁次数，不是当前连接数 |

@@ -13,7 +13,7 @@ class SmokeTest(unittest.TestCase):
         self.assertTrue(any(item.category == "monitor_unknown" for item in report.checks))
 
     def test_experimental_monitor_is_unavailable(self):
-        report = smoke.run(monitor="cache_miss", preflight=False)
+        report = smoke.run(monitor="fdcount", preflight=False)
         self.assertEqual(report.exit_code(), common.EXIT_UNAVAILABLE)
         self.assertTrue(any(item.category == "monitor_not_active" for item in report.checks))
 

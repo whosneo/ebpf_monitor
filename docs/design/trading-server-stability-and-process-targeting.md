@@ -31,7 +31,7 @@
 
 ## 1. Overview
 
-本项目是基于 **eBPF + BCC** 的 Linux 监控系统，面向交易环境（ZMB/ZME 中间件、低延时网卡 SWIFT-2200N、UDP、SHM 等），当前已有 13 个 active 监控器与 7 个 experimental 监控器（唯一事实表见 `docs/contracts/monitors.md`）、守护进程模式、CSV/Console 输出，以及声明式 `PROMETHEUS_CONFIG` 提取辅助（**无**内置 HTTP exporter，见 §9）。用户目标是：在运行交易系统的服务器上**长期稳定运行**，依赖 eBPF 持续采集性能数据，并支持对**指定名称的多个进程**采集其内部函数调用与系统级信息。
+本项目是基于 **eBPF + BCC** 的 Linux 监控系统，面向交易环境（ZMB/ZME 中间件、低延时网卡 SWIFT-2200N、UDP、SHM 等），当前已有 13 个 active 监控器与 3 个 experimental 监控器（唯一事实表见 `docs/contracts/monitors.md`）、守护进程模式、CSV/Console 输出，以及声明式 `PROMETHEUS_CONFIG` 提取辅助（**无**内置 HTTP exporter，见 §9）。用户目标是：在运行交易系统的服务器上**长期稳定运行**，依赖 eBPF 持续采集性能数据，并支持对**指定名称的多个进程**采集其内部函数调用与系统级信息。
 
 设计冻结时的缺口是：（1）只有内核 kprobe，没有用户态 uprobe；（2）进程名过滤分散，部分配置项声明后未生效；（3）守护进程缺少健康度、隔离重启和磁盘保留。这三项里，uprobe、`ProcessTargetManager` / `pid_allow`、watchdog 与 CSV retention 后来已经落地。仍未落地的是 udp `target_ports`、nic `target_interfaces`、nic driver 符号和 HTTP exporter。
 

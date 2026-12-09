@@ -2,12 +2,12 @@
 
 ## 概述
 
-本文档描述当前 eBPF 系统监控工具的实际架构。项目是 eBPF 监控系统，基于 eBPF + BCC 实现低开销监控，支持 **13 个 active 监控器与 7 个 experimental 监控器**（唯一事实表见 `docs/contracts/monitors.md`）。输出是 CSV 与控制台。`PROMETHEUS_CONFIG` 只做声明式提取，没有 HTTP exporter。
+本文档描述当前 eBPF 系统监控工具的实际架构。项目是 eBPF 监控系统，基于 eBPF + BCC 实现低开销监控，支持 **13 个 active 监控器与 3 个 experimental 监控器**（唯一事实表见 `docs/contracts/monitors.md`）。输出是 CSV 与控制台。`PROMETHEUS_CONFIG` 只做声明式提取，没有 HTTP exporter。
 
 ## 当前真实状态
 
-**支持的监控器（13 active + 7 experimental，当前真实状态）**：
-exec（事件）、open、bio、syscall、**kfunc**（内核 kprobe）、interrupt、page_fault、context_switch、udp、shm、process_trade、nic、**ufunc**（BCC uprobe，默认 disabled）。experimental：fdcount、cache_miss、memory_pressure、queue_depth、tcp_connection、tcp_full、system_summary；详见契约表。
+**支持的监控器（13 active + 3 experimental，当前真实状态）**：
+exec（事件）、open、bio、syscall、**kfunc**（内核 kprobe）、interrupt、page_fault、context_switch、udp、shm、process_trade、nic、**ufunc**（BCC uprobe，默认 disabled）。experimental：fdcount、queue_depth、tcp_connection。详见契约表。
 
 **nic**：`nic.py` / `nic.c` 已接入，默认 `enabled: false`。探针是通用 netdev/napi；SWIFT-2200N driver 符号与硬件队列深度仍是占位。`analysis/collect_nic_metrics.py` 能按产品名打标，不是真卡验证。
 
