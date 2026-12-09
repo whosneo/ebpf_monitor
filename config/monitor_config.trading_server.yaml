@@ -118,8 +118,6 @@ monitors:
     interval: 2
     target_shmids: []
     target_processes: ["zmb", "zme"]
-    monitor_contention: true
-    monitor_barriers: false
 
   process_trade:
     enabled: true

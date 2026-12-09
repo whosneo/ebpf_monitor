@@ -20,7 +20,7 @@
 | page_fault | active | statistical | src/ebpf/page_fault.c | page_fault_stats | yes | - | yes | 系统级 |
 | context_switch | active | statistical | src/ebpf/context_switch.c | context_switch_stats | yes | - | no | analyzer 未接入 |
 | udp | active | statistical | src/ebpf/udp.c | udp_stats | yes | tests/unit/test_udp_nic_targets.py | yes | target_processes 生效；target_ports 未实现内核过滤；analyze_udp 汇总报文/字节/方向/加权延迟 |
-| shm | active | statistical | src/ebpf/shm.c | shm_stats | yes | - | no | analyzer 未接入 |
+| shm | active | statistical | src/ebpf/shm.c | shm_stats | yes | - | no | 次数/错误/延迟；无 contention_rate，无 monitor_contention/monitor_barriers；analyzer 未接入 |
 | process_trade | active | statistical | src/ebpf/process_trade.c | process_trade_stats, process_trade_ipc_stats | yes | tests/unit/test_process_trade_monitor.py | yes | monitor_syscalls/monitor_ipc 门控；analyze_process_trade 分 syscall/ipc，IPC 的 error/min/max 为填充 0 |
 | nic | active | statistical | src/ebpf/nic.c | nic_stats | yes | tests/unit/test_nic_monitor.py | yes | 默认 disabled；driver 符号占位；analyze_nic 仅基础汇总 |
 | ufunc | active | statistical | src/ebpf/ufunc.c | ufunc_stats | yes | tests/unit/test_ufunc_monitor.py | yes | 默认 disabled；BCC uprobe；软失败；analyze_ufunc 按函数汇总次数与延迟 |

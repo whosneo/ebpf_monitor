@@ -134,10 +134,12 @@ def test_shm_uses_ptm(monitor_context):
         "interval": 2.0,
         "target_processes": ["zmb"],
         "target_shmids": [],
-        "monitor_contention": True,
-        "monitor_barriers": False,
     }
     m = ShmMonitor(monitor_context, cfg)
+    header = m.get_csv_header()
+    assert "contention_rate" not in header
+    assert "monitor_contention" not in ShmMonitor.CONFIG_SCHEMA
+    assert "monitor_barriers" not in ShmMonitor.CONFIG_SCHEMA
     key_ok = MagicMock()
     key_ok.comm = b"zmb"
     key_ok.shmid = 1

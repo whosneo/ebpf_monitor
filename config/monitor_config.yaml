@@ -132,8 +132,6 @@ monitors:
     interval: 2              # 统计周期（秒）
     target_shmids: []        # 监控的shmid列表（空=监控所有）
     target_processes: []     # 监控的进程列表（空=监控所有）
-    monitor_contention: true # 监控锁竞争
-    monitor_barriers: false  # 监控内存屏障（开销较大）
 
   # 交易进程级监控
   process_trade:

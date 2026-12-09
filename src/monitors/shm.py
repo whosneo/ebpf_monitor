@@ -10,9 +10,8 @@
 - shmid -> (操作次数, 附加次数, 分离次数) 跟踪活跃内存段
 
 支持的监控场景：
-- 共享内存段访问热点分析
-- 锁竞争检测（通过操作耗时异常判断）
-- 共享内存段生命周期跟踪
+- 共享内存段访问次数、错误和延迟
+- 按 shmid / 进程名过滤后的热点统计
 
 模式：STATISTICAL（统计聚合）
 """
@@ -45,23 +44,13 @@ def op_type_to_str(op_type):
     }
     return ops.get(op_type, "UNKNOWN")
 
-def calc_contention_rate(count, min_ns, max_ns):
-    """计算竞争率（基于延迟方差，百分比）"""
-    if count < 2 or min_ns == 0:
-        return 0.0
-    avg_ns = max_ns  # 简化：用max/avg比值近似竞争程度
-    if avg_ns == 0:
-        return 0.0
-    # 竞争率 = (max - min) / max * 100
-    return ((max_ns - min_ns) * 100.0) / max_ns if max_ns > 0 else 0.0
-
 # ==================== SHM监控器 ====================
 
 @register_monitor("shm")
 class ShmMonitor(BaseMonitor):
     """共享内存通信监控器 - 统计聚合模式
     
-    监控System V SHM操作统计，分析内存访问模式和竞争情况。
+    监控 System V SHM 操作次数、错误和延迟。不报告锁竞争。
     使用 MonitorDataUtils 进行通用的数据处理和格式化。
     """
 
@@ -79,16 +68,6 @@ class ShmMonitor(BaseMonitor):
             "default": [],
             "item_type": str,
         },
-        "monitor_contention": {
-            "type": bool,
-            "required": False,
-            "default": True,
-        },
-        "monitor_barriers": {
-            "type": bool,
-            "required": False,
-            "default": False,
-        },
     }
 
     CSV_COLUMNS = [
@@ -100,11 +79,10 @@ class ShmMonitor(BaseMonitor):
         ("avg_latency_us", ("total_ns", "count"), MonitorDataUtils.calc_avg_latency_us),
         ("min_latency_us", "min_ns", MonitorDataUtils.calc_min_latency_us),
         ("max_latency_us", "max_ns", MonitorDataUtils.calc_max_latency_us),
-        ("contention_rate", ("count", "min_ns", "max_ns"), calc_contention_rate),
     ]
 
     CONSOLE_FORMAT = (
-        "{:>8} {:<16} {:>8} {:>6} {:>8.1f}% {:>10} {:>10} {:>10} {:>7.1f}%",
+        "{:>8} {:<16} {:>8} {:>6} {:>8.1f}% {:>10} {:>10} {:>10}",
         [
             "shmid",
             "comm",
@@ -114,16 +92,13 @@ class ShmMonitor(BaseMonitor):
             (("total_ns", "count"), lambda tn, c: MonitorDataUtils.format_latency_ms(MonitorDataUtils.calc_avg_latency_us(tn, c))),
             ("min_ns", lambda ns: MonitorDataUtils.format_latency_ms(MonitorDataUtils.calc_min_latency_us(ns))),
             ("max_ns", lambda ns: MonitorDataUtils.format_latency_ms(MonitorDataUtils.calc_max_latency_us(ns))),
-            (("count", "min_ns", "max_ns"), lambda c, mn, mx: "{:.1f}%".format(calc_contention_rate(c, mn, mx))),
         ],
-        ["SHMID", "COMM", "COUNT", "ERRS", "ERR%", "AVG_LAT", "MIN_LAT", "MAX_LAT", "CONTENT"],
+        ["SHMID", "COMM", "COUNT", "ERRS", "ERR%", "AVG_LAT", "MIN_LAT", "MAX_LAT"],
     )
 
     def _initialize(self, config):
         self.target_shmids = list(config.get("target_shmids") or [])
         self.target_processes = list(config.get("target_processes") or [])
-        self.monitor_contention = config.get("monitor_contention", True)
-        self.monitor_barriers = config.get("monitor_barriers", False)
         self._ptm = ProcessTargetManager(self.target_processes, self.logger)
 
     def _configure_ebpf_program(self):

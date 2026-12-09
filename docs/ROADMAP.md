@@ -12,7 +12,7 @@
 - **exec**：进程执行监控（事件模式）。
 - **open / bio / syscall / interrupt / page_fault / context_switch**：系统级聚合统计。
 - **kfunc**：内核函数 kprobe（`/proc/kallsyms`），**不是**用户态 uprobe；代码/配置/注册名均为 `kfunc`（map `kfunc_stats`）。
-- **udp / shm / nic / process_trade**：可按进程名过滤（ProcessTargetManager）；udp/nic 的 `target_ports` / `target_interfaces` **未实现内核过滤**（非空配置打 WARNING）。
+- **udp / shm / nic / process_trade**：可按进程名过滤（ProcessTargetManager）；udp/nic 的 `target_ports` / `target_interfaces` **未实现内核过滤**（非空配置打 WARNING）。shm 只输出次数、错误和延迟，不输出锁竞争率。
 - **process_trade**：map 为 `process_trade_stats` + `process_trade_ipc_stats`；支持 `monitor_syscalls` / `monitor_ipc` 门控；**pre-fix 版本曾因 map 名不一致导致空 CSV**。
 - **ufunc**：BCC uprobe/uretprobe 用户态函数统计；默认 `enabled: false`；符号/路径由运维提供；uprobe 不可用时软失败。交易机尚未提供 binary/symbols 证据。
 - **nic**：默认 `enabled: false`。通用 netdev/napi 已接入；driver-specific 符号与硬件队列深度仍是占位。

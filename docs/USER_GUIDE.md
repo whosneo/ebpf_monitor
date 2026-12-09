@@ -5,7 +5,7 @@
 本工具是 eBPF 监控系统，基于 eBPF + BCC，支持 13 个 active 监控器与 3 个 experimental 监控器（唯一事实表见 `docs/contracts/monitors.md`）。以聚合统计模式为主，输出是控制台和 CSV。`PROMETHEUS_CONFIG` 只做声明式字段提取，没有 HTTP exporter。目标环境为 Kylin V10 SP3：Python 3.7.9、内核 4.19.90、x86_64。运行用系统 Python 与系统包 `python3-bpfcc`，不要 `pip install bcc`。
 
 **已支持监控器**（当前真实状态）：
-- active：exec、open、bio、syscall、kfunc（内核 kprobe）、interrupt、page_fault、context_switch、udp（方向/延迟/端口过滤）、shm（竞争率）、特定进程（process_trade，专用）、nic（低延时网卡）、ufunc（用户态 uprobe，默认 disabled）。
+- active：exec、open、bio、syscall、kfunc（内核 kprobe）、interrupt、page_fault、context_switch、udp（方向/延迟/端口过滤）、shm（次数/错误/延迟，无锁竞争列）、特定进程（process_trade，专用）、nic（低延时网卡）、ufunc（用户态 uprobe，默认 disabled）。
 - experimental：fdcount、queue_depth、tcp_connection。都未接入默认配置，但都有 C 文件。queue_depth 不是硬件队列深度。tcp_connection 不是当前连接数。
 
 **nic（低延时网卡）**：`nic.py` / `nic.c` 已接入，探针是通用 netdev/napi。SWIFT-2200N 的 driver 符号仍是占位，`queue_events` 不是硬件队列深度。默认 `enabled: false`。`-m nic` 可以显式加载，这不等于硬件验证已通过。`analysis/collect_nic_metrics.py --product SWIFT-2200N` 只给采集结果打产品标记，不能代替真卡证据。
@@ -40,8 +40,8 @@ sudo python3 main.py --daemon-stop
 本程序不提供 HTTP exporter，不监听 9200。`PROMETHEUS_CONFIG` 没有被 scrape 的端点。
 
 - `config/prometheus.yml` 的 `ebpf_monitor` job 指向 `host.docker.internal:9200`。用这个文件启动 Prometheus 抓不到本程序。
-- `config/grafana/` 是仪表板与 provisioning 样例。
-- `config/alert_rules.yml` 是 PromQL 样例，含 bio、syscall、shm、process_trade、nic 等表达式。没有导出器时这些规则不会对着本程序生效。nic 规则旁的注释也写了要等指标导出之后。
+- `config/grafana/` 是仪表板与 provisioning 样例。shm 面板是访问次数，不是竞争率。没有导出器时这些查询抓不到本程序。
+- `config/alert_rules.yml` 是 PromQL 样例，含 bio、syscall、process_trade、nic 等表达式。没有导出器时这些规则不会对着本程序生效。nic 规则旁的注释也写了要等指标导出之后。没有 shm 竞争率规则。
 - `docs/FACTS.md` 记录 Prometheus / Grafana 镜像未在 Kylin 验证。
 
 仓库不负责部署 Prometheus 或 Grafana。
