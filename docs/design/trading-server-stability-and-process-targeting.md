@@ -14,7 +14,7 @@
 
 相对该快照，代码里已经有：`ufunc`（BCC uprobe，默认关闭）、`ProcessTargetManager` 与 `pid_allow`（udp / process_trade / ufunc 在非空目标时带 `-DENABLE_PID_FILTER=1`）、`process_trade_stats` / `process_trade_ipc_stats` 与 `monitor_ipc` 门控、watchdog、`restart_monitor`、`get_health`、CSV retention。udp / nic 的 `target_processes` 会过滤。
 
-仍然成立的限制：udp `target_ports`、nic `target_interfaces` 没有内核过滤；nic driver 符号是占位；无 HTTP exporter；`config/prometheus.yml` 仍指向 9200；analyzer 对 udp / process_trade / ufunc 没有 `analyze_*`。USER_GUIDE 没有 systemd 单元示例，启停是 `main.py -d` / `--daemon-stop`。
+仍然成立的限制：udp `target_ports`、nic `target_interfaces` 没有内核过滤；nic driver 符号是占位；无 HTTP exporter；`config/prometheus.yml` 仍指向 9200。analyzer 已有 udp / process_trade / ufunc 的 `analyze_*`。USER_GUIDE 没有 systemd 单元示例，启停是 `main.py -d` / `--daemon-stop`。
 
 **阶段编号**（设计记录，与当时的 PR Plan 对齐）：
 

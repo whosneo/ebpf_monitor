@@ -23,8 +23,11 @@
 - interrupt
 - page_fault
 - nic（报文数、字节、延迟、`queue_events` 汇总）
+- udp（报文、字节、方向、按次数加权的延迟；不累加吞吐速率）
+- process_trade（syscall / ipc 分开；IPC 的 error/min/max 是填充 0）
+- ufunc（按函数汇总次数与延迟；不是 uprobe 附着证据）
 
-`monitor_types` 还列了 udp、process_trade、ufunc。这三项没有分析方法。`--type all` 会尝试调用缺失方法并记错误日志。context_switch、shm 不在列表中。
+context_switch、shm 不在列表中。`--type all` 只遍历上面这些已有方法的类型。
 
 列名以各监控器的 `CSV_COLUMNS` 为准，并带有 `timestamp`、`time_str`。不要用本文旧版字段表。
 
@@ -39,7 +42,7 @@ python3 analyzer.py --date 20251103 --type exec
 `analyzer.py` 参数：
 
 - `--date`：YYYYMMDD，必需
-- `--type`：上面 8 个类型之一，或 `all`。默认 `all`
+- `--type`：上面 11 个类型之一，或 `all`。默认 `all`
 - `--daily-dir`：默认 `./daily_data`
 - `--reports-dir`：默认 `./reports`
 - `--hostname`：默认当前主机名

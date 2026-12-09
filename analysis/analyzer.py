@@ -23,6 +23,12 @@ from data_utils import (
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
 logger = logging.getLogger(__name__)
 
+# --type 可选项。all 不在 monitor_types 里；all 会遍历 monitor_types。
+TYPE_CHOICES = [
+    'exec', 'bio', 'kfunc', 'open', 'syscall', 'interrupt', 'page_fault', 'nic',
+    'udp', 'process_trade', 'ufunc', 'all',
+]
+
 def capture_output_to_file(monitor_type_func):
     """装饰器：捕获print输出并保存到文件"""
 
@@ -213,6 +219,28 @@ class EBPFAnalyzer:
                 df['irq_type_str'] = df['irq_type_str'].astype(str).str.strip()
             if 'numa_node' in df.columns:
                 df['numa_node'] = pd.to_numeric(df['numa_node'], errors='coerce').fillna(0).astype(int)
+
+        elif monitor_type == 'udp':
+            for col in ['packet_count', 'total_bytes']:
+                if col in df.columns:
+                    df[col] = pd.to_numeric(df[col], errors='coerce').fillna(0).astype(int)
+            for col in ['size_mb', 'avg_latency_us', 'min_latency_us', 'max_latency_us', 'throughput_mbps']:
+                if col in df.columns:
+                    df[col] = pd.to_numeric(df[col], errors='coerce').fillna(0.0)
+            if 'direction' in df.columns:
+                df['direction'] = df['direction'].astype(str).str.strip()
+
+        elif monitor_type == 'process_trade':
+            for col in ['record_type', 'category']:
+                if col in df.columns:
+                    df[col] = df[col].astype(str).str.strip()
+
+        elif monitor_type == 'ufunc':
+            for col in ['func_id', 'tgid']:
+                if col in df.columns:
+                    df[col] = pd.to_numeric(df[col], errors='coerce').fillna(0).astype(int)
+            if 'func_name' in df.columns:
+                df['func_name'] = df['func_name'].astype(str).str.strip()
 
         elif monitor_type == 'vfs':
             if 'bytes_mb' in df.columns:
@@ -1451,33 +1479,226 @@ class EBPFAnalyzer:
 
         print("\n  (完整队列深度分析 + spike 报告建议结合 analysis/collect_nic_metrics.py 输出)")
 
-if __name__ == '__main__':
-    """主函数"""
+    def _count_column(self, df, preferred, fallback='count'):
+        if preferred in df.columns:
+            return preferred
+        if fallback in df.columns:
+            return fallback
+        return None
+
+    def _weighted_mean(self, df, value_col, weight_col):
+        """按 weight 还原区间平均。CSV 的 avg 已是该行 count 的平均，不能再对 avg 做简单均值。"""
+        if df is None or df.empty:
+            return None
+        if value_col not in df.columns or weight_col not in df.columns:
+            return None
+        weights = df[weight_col]
+        total = weights.sum()
+        if total <= 0:
+            return None
+        return float((df[value_col] * weights).sum()) / float(total)
+
+    def _positive_min(self, df, value_col, weight_col):
+        if df is None or df.empty or value_col not in df.columns or weight_col not in df.columns:
+            return None
+        subset = df[df[weight_col] > 0]
+        if subset.empty:
+            return None
+        return float(subset[value_col].min())
+
+    def _column_max(self, df, column):
+        if df is None or df.empty or column not in df.columns:
+            return None
+        return float(df[column].max())
+
+    def _print_rank(self, df, group_col, weight_col, title, limit=20):
+        if df is None or df.empty or group_col not in df.columns or weight_col not in df.columns:
+            return
+        ranked = df.groupby(group_col)[weight_col].sum().sort_values(ascending=False)
+        total = ranked.sum()
+        if total <= 0:
+            return
+        print(f"\n{'=' * 100}")
+        print(f"【{title}】")
+        print(f"{'=' * 100}")
+        shown = ranked.head(limit)
+        cumulative = 0.0
+        for i, (name, count) in enumerate(shown.items(), 1):
+            pct = float(count) / float(total) * 100.0
+            cumulative += pct
+            print(f"  {i:3d}. {name:<32} {int(count):12,} ({pct:6.2f}%) [累计: {cumulative:6.2f}%]")
+        hidden = len(ranked) - len(shown)
+        if hidden > 0:
+            print(f"  ... 其余 {hidden} 项未列出")
+
+    def _print_latency(self, df, weight_col, include_min=True):
+        weighted = self._weighted_mean(df, 'avg_latency_us', weight_col)
+        if weighted is not None:
+            print(f"  加权平均延迟(us): {weighted:.1f}")
+        if include_min:
+            minimum = self._positive_min(df, 'min_latency_us', weight_col)
+            if minimum is not None:
+                print(f"  最小延迟(us): {minimum:.1f}")
+            maximum = self._column_max(df, 'max_latency_us')
+            if maximum is not None:
+                print(f"  最大延迟(us): {maximum:.1f}")
+
+    # ==================== UDP 分析 ====================
+    @capture_output_to_file
+    def analyze_udp(self, date_str: str):
+        """汇总 UDP CSV：报文、字节、方向、按次数加权的延迟。"""
+        df = self.load_daily_data(date_str, 'udp')
+        if df is None or df.empty:
+            return
+
+        count_col = self._count_column(df, 'packet_count')
+        total_pkts = int(df[count_col].sum()) if count_col else 0
+        total_bytes = int(df['total_bytes'].sum()) if 'total_bytes' in df.columns else 0
+        procs = df['comm'].nunique() if 'comm' in df.columns else 0
+
+        print(f"\n{'=' * 100}")
+        print(f"UDP 监控数据汇总 - {date_str}")
+        print(f"{'=' * 100}\n")
+        print("【概览】")
+        print(f"  总报文: {total_pkts:,}")
+        print(f"  总字节: {total_bytes:,}")
+        print(f"  涉及进程: {procs}")
+        print("  说明: 只汇总 CSV。avg_latency_us 按报文数加权，不累加 throughput_mbps。")
+        print("  说明: target_ports 没有内核过滤，本报告不表示端口已被过滤。")
+
+        if count_col:
+            self._print_rank(df, 'direction', count_col, '方向报文排名')
+            self._print_rank(df, 'comm', count_col, '进程报文排名')
+            print(f"\n{'=' * 100}")
+            print("【延迟】")
+            print(f"{'=' * 100}")
+            self._print_latency(df, count_col, include_min=True)
+
+    # ==================== PROCESS_TRADE 分析 ====================
+    @capture_output_to_file
+    def analyze_process_trade(self, date_str: str):
+        """分 syscall / ipc 汇总。IPC 的 error/min/max 是采集端填的 0，不当成测得值。"""
+        df = self.load_daily_data(date_str, 'process_trade')
+        if df is None or df.empty:
+            return
+
+        print(f"\n{'=' * 100}")
+        print(f"PROCESS_TRADE 监控数据汇总 - {date_str}")
+        print(f"{'=' * 100}\n")
+
+        if 'record_type' not in df.columns:
+            print("【概览】")
+            print("  缺少 record_type 列，不按 syscall/ipc 拆分。")
+            if 'count' in df.columns:
+                print(f"  总次数: {int(df['count'].sum()):,}")
+            return
+
+        syscall_df = df[df['record_type'] == 'syscall']
+        ipc_df = df[df['record_type'] == 'ipc']
+        other = df[~df['record_type'].isin(['syscall', 'ipc'])]
+
+        print("【syscall】")
+        if syscall_df.empty or 'count' not in syscall_df.columns:
+            print("  无 syscall 行")
+        else:
+            total = int(syscall_df['count'].sum())
+            errors = int(syscall_df['error_count'].sum()) if 'error_count' in syscall_df.columns else 0
+            rate = (errors * 100.0 / total) if total else 0.0
+            print(f"  syscall 调用次数: {total:,}")
+            print(f"  syscall 错误次数: {errors:,}")
+            print(f"  syscall 错误率: {rate:.2f}%")
+            print("  说明: 错误率由 error_count / count 重算，不平均 CSV 里的 error_rate。")
+            self._print_latency(syscall_df, 'count', include_min=True)
+            self._print_rank(syscall_df, 'category', 'count', 'syscall 分类排名')
+            self._print_rank(syscall_df, 'comm', 'count', 'syscall 进程排名')
+
+        print(f"\n{'=' * 100}")
+        print("【ipc】")
+        print(f"{'=' * 100}")
+        print("  说明: IPC 行的 error_count、min_latency_us、max_latency_us 由采集端填 0，不是测得值。")
+        if ipc_df.empty or 'count' not in ipc_df.columns:
+            print("  无 ipc 行")
+        else:
+            print(f"  IPC 调用次数: {int(ipc_df['count'].sum()):,}")
+            weighted = self._weighted_mean(ipc_df, 'avg_latency_us', 'count')
+            if weighted is not None:
+                print(f"  IPC 加权平均延迟(us): {weighted:.1f}")
+            self._print_rank(ipc_df, 'category', 'count', 'ipc 分类排名')
+            self._print_rank(ipc_df, 'comm', 'count', 'ipc 进程排名')
+
+        if not other.empty:
+            print(f"\n  未识别 record_type 行数: {len(other)}")
+
+    # ==================== UFUNC 分析 ====================
+    @capture_output_to_file
+    def analyze_ufunc(self, date_str: str):
+        """按函数名汇总次数与延迟。不是 uprobe 附着成功的证据。"""
+        df = self.load_daily_data(date_str, 'ufunc')
+        if df is None or df.empty:
+            return
+
+        total = int(df['count'].sum()) if 'count' in df.columns else 0
+        funcs = df['func_name'].nunique() if 'func_name' in df.columns else 0
+        procs = df['comm'].nunique() if 'comm' in df.columns else 0
+        tgids = df['tgid'].nunique() if 'tgid' in df.columns else 0
+
+        print(f"\n{'=' * 100}")
+        print(f"UFUNC 监控数据汇总 - {date_str}")
+        print(f"{'=' * 100}\n")
+        print("【概览】")
+        print(f"  总调用次数: {total:,}")
+        print(f"  函数数: {funcs}")
+        print(f"  涉及进程: {procs}")
+        print(f"  涉及 tgid: {tgids}")
+        print("  说明: func_name 来自采集时的符号表。本报告不是 uprobe 附着成功的证据。")
+        if 'count' in df.columns:
+            print(f"\n{'=' * 100}")
+            print("【延迟】")
+            print(f"{'=' * 100}")
+            weighted = self._weighted_mean(df, 'avg_latency_us', 'count')
+            if weighted is not None:
+                print(f"  加权平均延迟(us): {weighted:.1f}")
+            maximum = self._column_max(df, 'max_latency_us')
+            if maximum is not None:
+                print(f"  最大延迟(us): {maximum:.1f}")
+            self._print_rank(df, 'func_name', 'count', '函数调用排名')
+            self._print_rank(df, 'comm', 'count', '进程调用排名')
+
+
+def build_parser():
+    """命令行解析。choices 与 TYPE_CHOICES 保持同一列表。"""
     parser = argparse.ArgumentParser(description='eBPF数据分析工具 - 适配新的聚合统计格式')
     parser.add_argument('--daily-dir', default='./daily_data', help='预处理数据目录路径')
     parser.add_argument('--reports-dir', default='./reports', help='分析报告输出目录')
     parser.add_argument('--date', required=True, help='分析日期，格式: YYYYMMDD')
-    parser.add_argument('--type', choices=['exec', 'bio', 'kfunc', 'open', 'syscall', 'interrupt', 'page_fault', 'nic', 'all'],
-                        default='all', help='监控器类型')
+    parser.add_argument('--type', choices=TYPE_CHOICES, default='all', help='监控器类型')
     parser.add_argument('--hostname', help='指定主机名（默认使用当前主机名）')
+    return parser
 
-    args = parser.parse_args()
 
-    analyzer = EBPFAnalyzer(args.daily_dir, args.reports_dir, hostname=args.hostname)
-
-    # 执行分析
-    if args.type == 'all':
-        # 分析所有类型
-        for monitor_type in analyzer.monitor_types:
-            try:
-                method = getattr(analyzer, f'analyze_{monitor_type}')
-                method(args.date)
-            except Exception as e:
-                logger.error(f"分析{monitor_type}时出错: {e}")
+def run_analysis(analyzer, monitor_type, date_str):
+    """按类型调用 analyze_*。all 遍历 monitor_types。返回抛错的类型名。"""
+    if monitor_type == 'all':
+        names = list(analyzer.monitor_types)
     else:
-        # 分析指定类型
+        names = [monitor_type]
+    failed = []
+    for name in names:
+        method = getattr(analyzer, 'analyze_{}'.format(name), None)
+        if method is None:
+            logger.error("分析{}时出错: 缺少 analyze_{}".format(name, name))
+            failed.append(name)
+            continue
         try:
-            method = getattr(analyzer, f'analyze_{args.type}')
-            method(args.date)
-        except Exception as e:
-            logger.error(f"分析{args.type}时出错: {e}")
+            method(date_str)
+        except Exception as exc:
+            logger.error("分析{}时出错: {}".format(name, exc))
+            failed.append(name)
+    return failed
+
+
+if __name__ == '__main__':
+    """主函数"""
+    args = build_parser().parse_args()
+    analyzer = EBPFAnalyzer(args.daily_dir, args.reports_dir, hostname=args.hostname)
+    run_analysis(analyzer, args.type, args.date)

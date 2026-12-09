@@ -14,7 +14,7 @@
 - **输出**：控制台与 CSV。`PROMETHEUS_CONFIG` 只是声明式字段提取，没有 HTTP exporter，不监听 9200。`config/prometheus.yml` 仍把抓取目标写成 `host.docker.internal:9200`，按该文件启动 Prometheus 抓不到本程序。
 - **架构**：依赖注入（ApplicationContext），监控器通过 @register_monitor 自动注册，声明式 CONFIG_SCHEMA + CSV/CONSOLE/PROMETHEUS_CONFIG。
 - **硬约束**：目标环境固定为 Kylin V10 SP3 / Python 3.7.9 / 内核 4.19.90 / x86_64；使用 BCC + kprobe/tracepoint（ufunc 为 BCC uprobe）；不迁移 CO-RE。
-- **分析工具**：`analyze_*` 现有 exec、bio、kfunc、open、syscall、interrupt、page_fault、nic。`monitor_types` 还列了 udp、process_trade、ufunc，但没有对应方法，`--type` 也不接受这三项。context_switch、shm 未登记。
+- **分析工具**：`analyze_*` 与 `--type` 覆盖 exec、bio、kfunc、open、syscall、interrupt、page_fault、nic、udp、process_trade、ufunc。context_switch、shm 未登记。
 
 ## 快速开始
 

@@ -19,7 +19,7 @@
 1. 确认运行时已稳定产出该类型 CSV（列语义清楚）。
 2. 在 `analyzer.py` 的 `monitor_types`（或等价列表）中登记类型名。
 3. 提供至少一条分析路径（专用 `analyze_*` 或可复用的通用统计）。
-4. 与 `docs/ROADMAP.md` 目标 C 对齐。`monitor_types` 登记不等于有分析路径。当前有 `analyze_*` 的是 exec、bio、kfunc、open、syscall、interrupt、page_fault、nic。udp / process_trade / ufunc 只在列表里。
+4. `monitor_types` 登记不等于有分析路径。当前有 `analyze_*` 且 `--type` 接受的是 exec、bio、kfunc、open、syscall、interrupt、page_fault、nic、udp、process_trade、ufunc。context_switch、shm 未登记。
 5. 类型名与运行时/CSV 前缀一致。内核 kprobe 监控器类型为 **`kfunc`**（`analyze_kfunc`，CSV 前缀 `kfunc_`）。
 
 ## 常用入口

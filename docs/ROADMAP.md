@@ -1,6 +1,6 @@
 # eBPF 监控系统 - 当前状态与下一阶段工作
 
-**最后更新**：2026-12-08（文档与代码现状对齐；analyzer 与 Prometheus 样例按实现改写）
+**最后更新**：2026-12-09（analyzer 补齐 udp / process_trade / ufunc）
 
 本文档是项目下一阶段工作的**唯一真相来源**。只记录当前真实事实和有明确验收标准的短期目标，不包含任何未来愿景或长期规划。
 
@@ -28,7 +28,7 @@
 
 **输出**：控制台 / CSV。`PROMETHEUS_CONFIG` 只提取字段，没有 HTTP 服务。
 
-**离线分析**：`analyze_*` 现有 exec、bio、kfunc、open、syscall、interrupt、page_fault、nic。`monitor_types` 另含 udp、process_trade、ufunc，但没有对应方法，`--type` 也不接受。`--type all` 会在这三项上记错误日志。context_switch、shm 未登记。
+**离线分析**：`analyze_*` 与 `--type` 覆盖 exec、bio、kfunc、open、syscall、interrupt、page_fault、nic、udp、process_trade、ufunc。`analyze_udp` 汇总报文、字节、方向和按次数加权的延迟，不累加吞吐速率。`analyze_process_trade` 分 syscall/ipc；IPC 的 error/min/max 是采集端填的 0。`analyze_ufunc` 按函数汇总次数与延迟，不是 uprobe 附着证据。context_switch、shm 未登记。预处理识别上述 `monitor_types` 前缀，并保留历史前缀 `func`、`context_switch`。
 
 **已核对的 Kylin 虚拟机事实（2026-12-08，4.19.90 / Python 3.7.9）**：契约检查、`pytest tests/` 与工具单测通过；`sudo python3 main.py -m udp` 能加载并在 SIGINT 后收尾；`tools/ops smoke --monitor udp --seconds 5` 退出码 0。非 root 的 `doctor` 因缺 `CAP_SYS_ADMIN` 返回 3。`verification/cases/` 没有交易机证据。
 
@@ -56,10 +56,8 @@
 **目标**：SWIFT-2200N 上验证 nic 占位探针。
 **验收标准**：验证报告更新 `analysis/nic_spike_verification.md` 量化数据。
 
-### C. analyzer 补齐 udp / process_trade / ufunc
-**现状**：这三项已在 `monitor_types` 中，但没有 `analyze_*`，`--type` choices 也不含它们。
-**目标**：各提供至少一种分析路径，并让命令行可以单独选择。
-**验收标准**：存在 `analyze_udp`、`analyze_process_trade`、`analyze_ufunc`，且 `--type` choices 含这三项；`--type all` 不再因缺少方法报错。
+### C. analyzer 补齐 udp / process_trade / ufunc（已完成，2026-12-09）
+**验收**：`analyze_udp`、`analyze_process_trade`、`analyze_ufunc` 已实现；`--type` 含这三项；`--type all` 不再因缺少方法报错。IPC 的 error/min/max 在报告中标明为填充 0，不当成测得值。
 
 ## 已知限制与说明
 

@@ -49,13 +49,16 @@ sudo python3 main.py --daemon-stop
 ## 数据输出与分析
 
 - 运行时 CSV 写到 `output/`。按日分割用 `analysis/preprocess_data.sh`，结果在 `analysis/daily_data/<主机名>/`。
-- 有 `analyze_*` 且 `--type` 接受的类型：exec、bio、kfunc、open、syscall、interrupt、page_fault、nic。
+- 有 `analyze_*` 且 `--type` 接受的类型：exec、bio、kfunc、open、syscall、interrupt、page_fault、nic、udp、process_trade、ufunc。
   ```bash
   cd analysis
-  python3 analyzer.py --date YYYYMMDD --type nic
+  python3 analyzer.py --date YYYYMMDD --type udp
   ```
-- `--type all` 会遍历 `monitor_types`。该列表还含 udp、process_trade、ufunc，但这三项没有 `analyze_*`，运行时会记错误日志。context_switch、shm 不在列表中。
+- `--type all` 遍历 `monitor_types` 并调用对应 `analyze_*`。context_switch、shm 不在列表中。
 - `analyze_nic` 只汇总报文数、字节、延迟和 `queue_events`，不是硬件队列深度分析。
+- `analyze_udp` 汇总报文、字节、方向和按次数加权的延迟，不累加吞吐速率。`target_ports` 没有内核过滤。
+- `analyze_process_trade` 分 syscall / ipc。IPC 行的 error、min、max 是采集端填的 0，报告不当成测得值。
+- `analyze_ufunc` 按函数汇总次数与延迟。这不是 uprobe 附着成功的证据。
 
 报告默认保存到 reports/<hostname>/。
 

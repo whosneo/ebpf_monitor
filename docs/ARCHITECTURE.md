@@ -39,7 +39,7 @@ exec（事件）、open、bio、syscall、**kfunc**（内核 kprobe）、interru
 - **注册与发现**：decorators.register_monitor + monitor_registry 动态导入。
 - **输出**：output_controller 写 CSV 和控制台。`PROMETHEUS_CONFIG` 不产生 scrape 端点。
 - **eBPF C 程序**：active 监控器各有 `src/ebpf/<name>.c`，由 BCC 编译加载。experimental 里只有 fdcount 有 C 文件。nic 的 driver-specific 符号是占位。
-- **分析**：`analysis/analyzer.py` 对 exec、bio、kfunc、open、syscall、interrupt、page_fault、nic 有 `analyze_*`。udp、process_trade、ufunc 只出现在 `monitor_types`，没有分析方法。context_switch、shm 未登记。
+- **分析**：`analysis/analyzer.py` 对 exec、bio、kfunc、open、syscall、interrupt、page_fault、nic、udp、process_trade、ufunc 有 `analyze_*`，`--type` 接受这些名字。context_switch、shm 未登记。
 
 ## 数据流
 

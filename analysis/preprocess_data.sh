@@ -387,7 +387,8 @@ main() {
         local monitor_type=""
         
         # 提取监控器类型
-        if [[ $basename =~ ^(exec|syscall|bio|interrupt|kfunc|func|open|page_fault|context_switch)_ ]]; then
+        # 覆盖 analyzer.monitor_types，并保留历史文件名前缀 func / context_switch。shm 不识别。
+        if [[ $basename =~ ^(exec|syscall|bio|interrupt|kfunc|func|open|page_fault|context_switch|nic|udp|process_trade|ufunc)_ ]]; then
             monitor_type="${BASH_REMATCH[1]}"
             
             # 如果指定了监控器类型，只处理该类型

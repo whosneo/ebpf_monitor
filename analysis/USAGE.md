@@ -40,6 +40,8 @@ cd analysis
 
 日文件名是 `<monitor>_<YYYYMMDD>.csv`。
 
+预处理按文件名前缀识别类型。当前识别 exec、syscall、bio、interrupt、kfunc、func、open、page_fault、context_switch、nic、udp、process_trade、ufunc。`func` 是历史前缀。shm 不识别。
+
 ## 单机分析
 
 ```bash
@@ -57,9 +59,9 @@ python3 analyzer.py --date 20251103 --type nic --hostname server1 \
 | `--reports-dir` | 报告目录 | `./reports` |
 | `--hostname` | 主机子目录 | 当前主机名 |
 
-`--type` 可选项：`exec`、`bio`、`kfunc`、`open`、`syscall`、`interrupt`、`page_fault`、`nic`、`all`。
+`--type` 可选项：`exec`、`bio`、`kfunc`、`open`、`syscall`、`interrupt`、`page_fault`、`nic`、`udp`、`process_trade`、`ufunc`、`all`。
 
-`all` 还会尝试 `monitor_types` 里的 udp、process_trade、ufunc。这三项没有 `analyze_*`，日志里会有错误，不代表这些 CSV 已被分析。context_switch、shm 不会被分析。
+`all` 遍历 `monitor_types` 并调用对应 `analyze_*`。context_switch、shm 不会被分析。`analyze_udp` 不累加吞吐速率。`analyze_process_trade` 把 IPC 的 error/min/max 当成填充 0。`analyze_ufunc` 不是 uprobe 附着证据。
 
 报告路径：`reports/<hostname>/<type>_<YYYYMMDD>.txt`。
 
