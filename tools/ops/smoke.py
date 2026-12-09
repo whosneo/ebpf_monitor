@@ -84,7 +84,7 @@ def run(root=None, monitor=None, seconds=5, config_path=None, preflight=True, sl
     try:
         context = ApplicationContext(str(config_path))
         registry = context.get_monitor_registry()
-        context.config_manager.parse_validate_monitors_config()
+        context.config_manager.parse_validate_monitors_config([monitor])
         if monitor not in registry.get_monitor_names():
             report.add("smoke", STATUS_FAIL, "monitor_unknown",
                        "未注册: {}".format(monitor))

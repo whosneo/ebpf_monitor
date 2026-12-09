@@ -158,9 +158,17 @@ class ConfigManager:
         self.output_config = OutputConfig.validate(output_config)
         self.monitors_config = None  # 延迟初始化监控配置
 
-    def parse_validate_monitors_config(self):
-        """解析并验证监控配置"""
+    def parse_validate_monitors_config(self, selected_monitors=None):
+        """解析并验证监控配置。
+
+        命令行显式指定监控器时，按指定列表覆盖 enabled；否则沿用配置文件。
+        """
         monitors_config = self.config_data.get("monitors", {})
+        if selected_monitors and isinstance(monitors_config, dict):
+            for name in selected_monitors:
+                config = monitors_config.get(name)
+                if isinstance(config, dict):
+                    config["enabled"] = True
         self.monitors_config = MonitorsConfig.validate(monitors_config)
 
     def get_base_dir(self):
@@ -208,3 +216,10 @@ class ConfigManager:
     def get_monitors_config(self):
         """获取监控配置"""
         return self.monitors_config
+
+    def get_configured_monitor_names(self):
+        """返回 yaml 中实际出现的监控器节名。"""
+        monitors = self.config_data.get("monitors", {})
+        if not isinstance(monitors, dict):
+            return []
+        return [name for name, config in monitors.items() if isinstance(config, dict)]

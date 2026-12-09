@@ -50,8 +50,7 @@ class MonitorFactory:
         # 共享编译标志为空；每监控器的额外标志由 get_extra_cflags() 提供。
         self.compile_flags = []
 
-    def create_monitor(self, monitor_class, monitor_type, config,
-                       ignore_enabled=False):
+    def create_monitor(self, monitor_class, monitor_type, config):
         """
         创建监控器实例
         
@@ -59,7 +58,6 @@ class MonitorFactory:
             monitor_class: 监控器类
             monitor_type: 监控器类型名称(如'exec', 'syscall')
             config: 监控器配置字典
-            ignore_enabled: 显式选择监控器时忽略配置里的 enabled
         
         Returns:
             配置好的监控器实例
@@ -89,7 +87,6 @@ class MonitorFactory:
             output_controller=output_controller,
             ebpf_file_path=ebpf_file_path,
             compile_flags=self.compile_flags,
-            ignore_enabled=ignore_enabled,
         )
 
         self.logger.debug("MonitorContext创建完成: {}".format(monitor_context))

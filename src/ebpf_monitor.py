@@ -74,8 +74,7 @@ class eBPFMonitor:
 
         self.monitors_config = context.config_manager.get_monitors_config()
         self.all_monitors = self.monitor_registry.get_registered_monitors()
-        # 显式 -m 选择时忽略 enabled；未指定时只启动已有配置节的监控器。
-        self._explicit_monitors = bool(selected_monitors)
+        # 未指定时只启动已有配置节的监控器。experimental 未接入 yaml，不得进默认列表。
         self.selected_monitors = (
             list(selected_monitors) if selected_monitors
             else self._configured_monitor_names()
@@ -122,10 +121,11 @@ class eBPFMonitor:
         }
 
     def _configured_monitor_names(self):
-        """默认启动列表：注册表里、且配置对象上有同名节的监控器。"""
+        """默认启动列表：注册表里、且 yaml 中有同名节的监控器。"""
+        configured = set(self.context.config_manager.get_configured_monitor_names())
         names = []
         for name in self.monitor_registry.get_monitor_names():
-            if hasattr(self.monitors_config, name):
+            if name in configured:
                 names.append(name)
             else:
                 self.logger.debug("未配置，不进入默认启动列表: {}".format(name))
@@ -149,8 +149,7 @@ class eBPFMonitor:
                 monitor = factory.create_monitor(
                     monitor_class,
                     monitor_type,
-                    monitor_config,
-                    ignore_enabled=getattr(self, "_explicit_monitors", False),
+                    monitor_config
                 )
 
                 if not monitor.enabled:
@@ -468,12 +467,7 @@ class eBPFMonitor:
 
         factory = self.context.get_monitor_factory()
         try:
-            new = factory.create_monitor(
-                monitor_class,
-                name,
-                cfg,
-                ignore_enabled=getattr(self, "_explicit_monitors", False),
-            )
+            new = factory.create_monitor(monitor_class, name, cfg)
         except Exception as e:
             with self.state_lock:
                 status = self.monitor_status.setdefault(name, MonitorStatus(name))

@@ -169,8 +169,8 @@ def run_monitoring(args, context, selected_monitors):
     """
     logger = context.get_logger()
 
-    # 解析并验证监控配置
-    context.config_manager.parse_validate_monitors_config()
+    # 解析并验证监控配置；显式 -m 时按指定列表覆盖 enabled
+    context.config_manager.parse_validate_monitors_config(selected_monitors)
 
     ebpf_monitor = None
     try:

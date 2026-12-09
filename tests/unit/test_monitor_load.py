@@ -70,21 +70,6 @@ def test_exec_c_uses_nested_pt_regs():
     assert "trace_execve_entry" in text
     assert "real_regs->di" in text
 
-def test_disabled_monitor_stays_disabled_without_override(monitor_context):
-    """Without -m explicit selection, enabled: false remains disabled."""
-    monitor_context.ignore_enabled = False
-    m = ShmMonitor(monitor_context, {"enabled": False, "interval": 2})
-    assert m.enabled is False
-
-
-def test_ignore_enabled_initializes_disabled_monitor(monitor_context):
-    """-m explicit selection ignores enabled and initializes the monitor."""
-    monitor_context.ignore_enabled = True
-    m = ShmMonitor(monitor_context, {"enabled": False, "interval": 2})
-    assert m.enabled is True
-    assert m.interval == 2
-
-
 def test_shm_configure_attaches_multi_symbol(monitor_context):
     """ShmMonitor._configure_ebpf_program tries multi-symbol fallback via real method."""
     m = ShmMonitor(monitor_context, {"enabled": True, "interval": 2})
