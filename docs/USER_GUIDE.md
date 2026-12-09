@@ -16,7 +16,8 @@
 # 默认只跑 yaml 里 enabled 的监控器（udp、process_trade；进程名是占位）
 sudo python3 main.py
 
-# 只跑特定监控器。不要把 experimental 或未改进程名的配置直接拿去交易机。
+# 只跑特定监控器。显式 -m 会忽略该监控器在 YAML 里的 enabled: false，
+# 仅本次进程生效，不改配置文件。不要把 experimental 或未改进程名的配置直接拿去交易机。
 sudo python3 main.py -m udp,process_trade
 
 # 守护进程。PID 文件是 temp/monitor.pid

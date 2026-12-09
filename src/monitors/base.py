@@ -178,8 +178,10 @@ class BaseMonitor(ABC):
         # 验证内核要求和依赖
         self._validate_requirements()
 
-        # 从config提取配置
+        # 从config提取配置。-m 显式选择时忽略 enabled，不复制配置。
         self.enabled = config.get("enabled")
+        if getattr(monitor_context, "ignore_enabled", False) is True:
+            self.enabled = True
 
         if not self.enabled:
             self.logger.debug("{}监控器未启用".format(self.__class__.__name__))

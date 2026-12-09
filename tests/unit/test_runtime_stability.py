@@ -119,8 +119,8 @@ def test_restart_monitor_factory_only():
 
     factory = MagicMock()
 
-    def create_monitor(cls, name, cfg):
-        created.append((cls, name))
+    def create_monitor(cls, name, cfg, ignore_enabled=False):
+        created.append((cls, name, ignore_enabled))
         return new
 
     factory.create_monitor.side_effect = create_monitor
@@ -153,9 +153,32 @@ def test_restart_monitor_factory_only():
     old.stop.assert_called()
     old.cleanup.assert_called()
     factory.create_monitor.assert_called()
+    assert created == [(StabDummy, "stab_dummy", False)]
     assert mon.monitors["stab_dummy"] is new
     assert mon.monitors["stab_dummy"] is not old
     assert mon.monitor_status["stab_dummy"].restart_count == 1
+
+def test_restart_preserves_explicit_selection():
+    """-m 显式选择的监控器重启后仍忽略 enabled: false。"""
+    old = MagicMock()
+    old.is_running.return_value = True
+    new = MagicMock()
+    new.enabled = True
+    new.load_ebpf_program.return_value = True
+    new.run.return_value = True
+    new.collect_error_count = 0
+    calls = []
+
+    def create_monitor(cls, name, cfg, ignore_enabled=False):
+        calls.append(ignore_enabled)
+        return new
+
+    mon, _factory, _context = _make_restart_harness(old, create_monitor)
+    mon._explicit_monitors = True
+
+    assert mon.restart_monitor("stab_dummy", reason="explicit") is True
+    assert calls == [True]
+
 
 def test_restart_backoff_degraded():
     context = MagicMock()
@@ -407,6 +430,38 @@ def test_health_log_rate_limited_60s():
     mon._maybe_log_health()
     info_calls = [c for c in mon.logger.info.call_args_list if c[0] and "health_snapshot" in str(c[0][0])]
     assert len(info_calls) == 2
+
+def test_create_monitors_passes_ignore_enabled_for_explicit_selection():
+    """-m 显式选择时，工厂收到 ignore_enabled=True；默认选择为 False。"""
+    for explicit, expected in ((True, True), (False, False)):
+        mon = eBPFMonitor.__new__(eBPFMonitor)
+        mon.logger = MagicMock()
+        mon.context = MagicMock()
+        mon.monitors_config = MagicMock()
+        mon.monitors_config.stab_dummy = {"enabled": False, "interval": 1.0}
+        mon.all_monitors = {"stab_dummy": StabDummy}
+        mon.selected_monitors = ["stab_dummy"]
+        mon._explicit_monitors = explicit
+        mon.monitors = {}
+        mon.monitor_status = {}
+        mon.state_lock = __import__("threading").RLock()
+
+        created = MagicMock()
+        created.enabled = True
+        factory = MagicMock()
+        factory.create_monitor.return_value = created
+        mon.context.get_monitor_factory.return_value = factory
+
+        mon._create_monitors()
+
+        factory.create_monitor.assert_called_once_with(
+            StabDummy,
+            "stab_dummy",
+            mon.monitors_config.stab_dummy,
+            ignore_enabled=expected,
+        )
+        assert mon.monitors["stab_dummy"] is created
+
 
 def test_default_selection_skips_unconfigured():
     """未写入配置的 experimental 监控器不得进入默认启动列表。"""
