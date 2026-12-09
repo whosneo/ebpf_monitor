@@ -34,6 +34,19 @@ def _preflight(root, config_path):
     return None
 
 
+def _monitor_config(monitors_config, name):
+    config = getattr(monitors_config, name, None)
+    return config if isinstance(config, dict) else {}
+
+
+def _has_required_targets(monitor, monitors_config):
+    """ufunc 没有 targets 时只会软等待，不能算 smoke 成功。"""
+    if monitor != "ufunc":
+        return True
+    targets = _monitor_config(monitors_config, "ufunc").get("targets")
+    return isinstance(targets, list) and bool(targets)
+
+
 def run(root=None, monitor=None, seconds=5, config_path=None, preflight=True, sleep_fn=None):
     root = Path(root) if root else Path(__file__).resolve().parents[2]
     config_path = Path(config_path) if config_path else root / "config/monitor_config.yaml"
@@ -75,6 +88,11 @@ def run(root=None, monitor=None, seconds=5, config_path=None, preflight=True, sl
         if monitor not in registry.get_monitor_names():
             report.add("smoke", STATUS_FAIL, "monitor_unknown",
                        "未注册: {}".format(monitor))
+            return report
+        monitors_config = context.config_manager.get_monitors_config()
+        if not _has_required_targets(monitor, monitors_config):
+            report.add("smoke", STATUS_UNAVAILABLE, "target_not_configured",
+                       "{} 需要 targets 才能冒烟；当前未配置".format(monitor))
             return report
         ebpf = context.get_ebpf_monitor([monitor])
         if not ebpf.load():

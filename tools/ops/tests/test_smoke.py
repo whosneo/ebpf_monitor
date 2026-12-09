@@ -22,6 +22,18 @@ class SmokeTest(unittest.TestCase):
         self.assertEqual(report.exit_code(), common.EXIT_FAIL)
         self.assertTrue(any(item.category == "usage" for item in report.checks))
 
+    def test_ufunc_requires_targets(self):
+        class Cfg(object):
+            ufunc = {"targets": []}
+
+        self.assertFalse(smoke._has_required_targets("ufunc", Cfg()))
+
+        class WithTargets(object):
+            ufunc = {"targets": [{"binary": "/tmp/app", "symbols": [{"name": "fn"}]}]}
+
+        self.assertTrue(smoke._has_required_targets("ufunc", WithTargets()))
+        self.assertTrue(smoke._has_required_targets("udp", Cfg()))
+
 
 if __name__ == "__main__":
     unittest.main()
