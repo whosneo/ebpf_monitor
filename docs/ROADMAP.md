@@ -1,6 +1,6 @@
 # eBPF 监控系统 - 当前状态与下一阶段工作
 
-**最后更新**：2026-12-09（analyzer 补齐 udp / process_trade / ufunc）
+**最后更新**：2026-12-09（Kylin smoke 矩阵与 -m 覆盖 enabled）
 
 本文档是项目下一阶段工作的**唯一真相来源**。只记录当前真实事实和有明确验收标准的短期目标，不包含任何未来愿景或长期规划。
 
@@ -15,10 +15,11 @@
 - **udp / shm / nic / process_trade**：可按进程名过滤（ProcessTargetManager）；udp/nic 的 `target_ports` / `target_interfaces` **未实现内核过滤**（非空配置打 WARNING）。shm 只输出次数、错误和延迟，不输出锁竞争率。
 - **process_trade**：map 为 `process_trade_stats` + `process_trade_ipc_stats`；支持 `monitor_syscalls` / `monitor_ipc` 门控；**pre-fix 版本曾因 map 名不一致导致空 CSV**。
 - **ufunc**：BCC uprobe/uretprobe 用户态函数统计；默认 `enabled: false`；符号/路径由运维提供；uprobe 不可用时软失败。交易机尚未提供 binary/symbols 证据。
-- **nic**：默认 `enabled: false`。通用 netdev/napi 已接入；driver-specific 符号与硬件队列深度仍是占位。
+- **nic**：默认 `enabled: false`。通用 netdev/napi 已接入；driver-specific 符号与硬件队列深度仍是占位。2026-12-09 Kylin smoke 通过；原零字节原子更新导致的 LLVM 编译失败已修。
 - **experimental**：fdcount、queue_depth、tcp_connection。都未接入默认配置。queue_depth 的 map 是 `queue_depth_stats`，深度是 issue 时 inflight 均值。tcp_connection 只计 `sock:inet_sock_set_state` 变迁，不是当前连接数。cache_miss、memory_pressure、tcp_full、system_summary 已取消注册。
 
 **运行时稳定性（已实现）**：
+- 命令行 `-m <names>` 显式选择会忽略这些监控器在 YAML 里的 `enabled: false`（仅本次进程，不改配置）；不传 `-m` 时仍只启动 yaml 中 enabled 的监控器。
 - `restart_monitor`：Factory 新建实例（不复用 cleanup 后对象）。
 - Watchdog：死线程 / stale success / error delta + 重启退避。
 - `get_health()` 每 60 秒写一行 `health_snapshot`。内核 PID 过滤开启且匹配 PID 为 0 时状态是 `degraded`，并打 `target_not_running` 节流警告；不关闭过滤。无内置 Prometheus HTTP exporter。样例 `config/prometheus.yml` 仍指向 `host.docker.internal:9200`，本程序不监听该端口。
@@ -31,7 +32,7 @@
 
 **离线分析**：`analyze_*` 与 `--type` 覆盖 exec、bio、kfunc、open、syscall、interrupt、page_fault、nic、udp、process_trade、ufunc。`analyze_udp` 汇总报文、字节、方向和按次数加权的延迟，不累加吞吐速率。`analyze_process_trade` 分 syscall/ipc；IPC 的 error/min/max 是采集端填的 0。`analyze_ufunc` 按函数汇总次数与延迟，不是 uprobe 附着证据。context_switch、shm 未登记。预处理识别上述 `monitor_types` 前缀，并保留历史前缀 `func`、`context_switch`。
 
-**已核对的 Kylin 虚拟机事实（2026-12-08，4.19.90 / Python 3.7.9）**：契约检查、`pytest tests/` 与工具单测通过；`sudo python3 main.py -m udp` 能加载并在 SIGINT 后收尾；`tools/ops smoke --monitor udp --seconds 5` 退出码 0。非 root 的 `doctor` 因缺 `CAP_SYS_ADMIN` 返回 3。`verification/cases/` 没有交易机证据。
+**已核对的 Kylin 虚拟机事实（2026-12-09，4.19.90 / Python 3.7.9）**：契约检查、`pytest tests/` 与工具单测通过；`sudo python3 main.py -m nic` / `-m exec` 在默认 yaml（`enabled: false`）下加载为 1/1，nic 健康状态为 `healthy`；`tools/ops smoke` 矩阵覆盖 13 个 active，12 个退出码 0，ufunc 在无 targets 时退出码 3（`target_not_configured`，不是失败）。非 root 的 `doctor` 因缺 `CAP_SYS_ADMIN` 返回 3。`verification/cases/` 没有交易机证据。
 
 **硬约束**：
 - 必须使用 root 或 CAP_SYS_ADMIN。

@@ -8,7 +8,7 @@
 |---|---|---|---|
 | runtime-python | **3.7.9**（Kylin 验证环境） | `AGENTS.md`、README badge | Kylin 3.7.9 unit |
 | analysis-python | **3.7.9**（Kylin 验证环境） | `analysis/requirements.txt` | Kylin 3.7.9 |
-| bcc | Kylin 已安装 **bcc / bcc-devel / bcc-tools 0.15.0-1.p09.01.ky10** 与 **python3-bpfcc 0.15.0-1.p09.01.ky10**；Python 模块名为 `bpfcc`（`import bcc` 不可用） | 系统包 `bcc`、`python3-bpfcc` | Kylin `import bpfcc` 与 `sudo python3 main.py -m udp` 通过 |
+| bcc | Kylin 已安装 **bcc / bcc-devel / bcc-tools 0.15.0-1.p09.01.ky10** 与 **python3-bpfcc 0.15.0-1.p09.01.ky10**；Python 模块名为 `bpfcc`（`import bcc` 不可用） | 系统包 `bcc`、`python3-bpfcc` | Kylin `import bpfcc`、`sudo python3 main.py -m udp` / `-m nic` 通过 |
 | kernel | **4.19.90**（Kylin V10 SP3）；Kylin 具备内核头文件与 BCC，可运行单监控器内核 smoke；交易机专属硬件/进程/符号仍由目标机验证 | README badge | Kylin smoke + 交易机专属项 |
 | PyYAML | **>=6**；Kylin 实际 6.0.1 | `requirements.txt` | Kylin 3.7.9 |
 | psutil | 运行时 **>=5.4,<6**；Kylin 5.4.3 | `requirements.txt` | Kylin 3.7.9 |
@@ -23,6 +23,14 @@
 | grafana | `grafana/grafana:10.4.0` | `docker-compose.yml` | 未在 Kylin 验证 |
 
 `config/prometheus.yml` 的 `ebpf_monitor` job 指向 `host.docker.internal:9200`。本程序不监听该端口，所以上表两行镜像即使启动，也抓不到监控进程。
+
+## Kylin smoke 矩阵（2026-12-09）
+
+在 Kylin 4.19.90 / Python 3.7.9 上用默认 `config/monitor_config.yaml`（仅 udp、process_trade 为 `enabled: true`），对 13 个 active 监控器逐个执行 `sudo python3 tools/ops/cli.py smoke --monitor <name> --seconds 3 --skip-preflight`：
+
+- 12 个退出码 0：exec、open、bio、syscall、kfunc、interrupt、page_fault、context_switch、udp、shm、process_trade、nic。
+- ufunc 退出码 3（`target_not_configured`）：未配置 targets，按设计软等待，不能算 smoke 成功。
+- `-m` 显式选择会忽略 yaml 的 `enabled: false`，所以默认关闭的监控器也能单独 smoke；不传 `-m` 时仍只启动 yaml 中 enabled 的监控器。
 
 ## 依赖锁定
 
