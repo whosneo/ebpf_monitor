@@ -85,7 +85,8 @@ static inline void update_nic_stats(char *comm, u32 direction, u64 bytes, u64 la
     }
 
     __sync_fetch_and_add(&val->count, 1);
-    __sync_fetch_and_add(&val->total_bytes, bytes);
+    /* bytes=0 的原子 RMW 会被 LLVM 降成 BPF 后端不支持的 load-or。 */
+    if (bytes > 0) __sync_fetch_and_add(&val->total_bytes, bytes);
 
     if (latency_ns > 0) {
         __sync_fetch_and_add(&val->total_ns, latency_ns);

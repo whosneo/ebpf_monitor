@@ -1,10 +1,13 @@
 #!/usr/bin/env python
 """Unit tests for NicMonitor (SWIFT-2200N target)."""
 
+from pathlib import Path
 from unittest.mock import MagicMock
 
 from src.monitors.nic import NicMonitor, direction_to_str
 from src.utils.decorators import MONITOR_REGISTRY
+
+NIC_C = Path(__file__).resolve().parents[2] / "src" / "ebpf" / "nic.c"
 
 def test_nic_registered():
     assert "nic" in MONITOR_REGISTRY
@@ -44,3 +47,9 @@ def test_nic_csv_prometheus(monitor_context):
 
     p = m.get_prometheus_config()
     assert any("nic_" in mm[0] for mm in p.get("metrics", []))
+
+
+def test_nic_c_guards_zero_byte_atomic():
+    """nic.c must not emit __sync_fetch_and_add(total_bytes, 0) on Kylin LLVM."""
+    text = NIC_C.read_text()
+    assert "if (bytes > 0) __sync_fetch_and_add(&val->total_bytes, bytes);" in text
