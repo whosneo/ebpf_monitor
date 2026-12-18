@@ -1,6 +1,6 @@
 # eBPF 监控系统 - 当前状态与下一阶段工作
 
-**最后更新**：2026-12-09（Kylin smoke 矩阵与 -m 覆盖 enabled）
+**最后更新**：2026-12-18（UDP 数据准确性专项）
 
 本文档是项目下一阶段工作的**唯一真相来源**。只记录当前真实事实和有明确验收标准的短期目标，不包含任何未来愿景或长期规划。
 
@@ -20,6 +20,7 @@
 
 **运行时稳定性（已实现）**：
 - tools/ops smoke 使用独立临时 CSV 目录，常规监控仍按配置执行保留策略。
+- UDP 按进程名与方向统计成功调用及返回字节，min_packet_size 按单次返回值过滤。耗时包含阻塞等待，历史吞吐列留空。
 - 命令行 `-m <names>` 显式选择会忽略这些监控器在 YAML 里的 `enabled: false`（仅本次进程，不改配置）；不传 `-m` 时仍只启动 yaml 中 enabled 的监控器。
 - `restart_monitor`：Factory 新建实例（不复用 cleanup 后对象）。
 - Watchdog：死线程 / stale success / error delta + 重启退避。
@@ -31,7 +32,7 @@
 
 **输出**：控制台 / CSV。`PROMETHEUS_CONFIG` 只提取字段，没有 HTTP 服务。
 
-**离线分析**：`analyze_*` 与 `--type` 覆盖 exec、bio、kfunc、open、syscall、interrupt、page_fault、nic、udp、process_trade、ufunc。`analyze_udp` 汇总报文、字节、方向和按次数加权的延迟，不累加吞吐速率。`analyze_process_trade` 分 syscall/ipc；IPC 的 error/min/max 是采集端填的 0。`analyze_ufunc` 按函数汇总次数与延迟，不是 uprobe 附着证据。context_switch、shm 未登记。预处理识别上述 `monitor_types` 前缀，并保留历史前缀 `func`、`context_switch`。
+**离线分析**：`analyze_*` 与 `--type` 覆盖 exec、bio、kfunc、open、syscall、interrupt、page_fault、nic、udp、process_trade、ufunc。`analyze_udp` 按方向汇总成功调用次数、返回字节及含等待的调用耗时，单独展示历史口径。`analyze_process_trade` 分 syscall/ipc；IPC 的 error/min/max 是采集端填的 0。`analyze_ufunc` 按函数汇总次数与延迟，不是 uprobe 附着证据。context_switch、shm 未登记。预处理识别上述 `monitor_types` 前缀，并保留历史前缀 `func`、`context_switch`。
 
 **已核对的 Kylin 虚拟机事实（2026-12-09，4.19.90 / Python 3.7.9）**：契约检查、`pytest tests/` 与工具单测通过；`sudo python3 main.py -m nic` / `-m exec` 在默认 yaml（`enabled: false`）下加载为 1/1，nic 健康状态为 `healthy`；`tools/ops smoke` 矩阵覆盖 13 个 active，12 个退出码 0，ufunc 在无 targets 时退出码 3（`target_not_configured`，不是失败）。非 root 的 `doctor` 因缺 `CAP_SYS_ADMIN` 返回 3。`verification/cases/` 没有交易机证据。
 
@@ -48,6 +49,13 @@
 - 新能力必须在现有 BCC + 统计/事件模式框架下务实实现。
 
 ## 下一阶段工作（短期可验证）
+
+### P0. UDP 数据准确性与端到端验证（Kylin 回环已通过）
+以 IPv4 udp_sendmsg / udp_recvmsg 成功返回的调用为单位，按调用进程和方向统计返回字节数与内核函数耗时。区分历史 CSV 与新口径，禁止解释为网络时延。
+
+**验收标准**：在 Kylin 上用开启 PID 过滤的目标进程收发 10000 次、每次 100 字节，另加非目标流量。逐方向对照应用成功返回、BPF map、CSV 和离线报告，核对次数、字节、有效耗时样本与非目标排除。交易机复验独立归档。
+
+**结果**：Kylin 回环收发各 10000 次、1000000 字节，应用、map、CSV、报告一致。非目标流量、EAGAIN、零长度与 64 字节阈值通过。复验见 [udp.case.md](../verification/cases/udp.case.md)。尚未验证持续并发采集和交易机开销。
 
 ### A. 真机验证 ufunc / pid_allow
 **目标**：在目标交易机上用运维提供的 binary+symbols 验证 ufunc 与 pid_allow。

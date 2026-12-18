@@ -5,7 +5,7 @@
 本工具是 eBPF 监控系统，基于 eBPF + BCC，支持 13 个 active 监控器与 3 个 experimental 监控器（唯一事实表见 `docs/contracts/monitors.md`）。以聚合统计模式为主，输出是控制台和 CSV。`PROMETHEUS_CONFIG` 只做声明式字段提取，没有 HTTP exporter。目标环境为 Kylin V10 SP3：Python 3.7.9、内核 4.19.90、x86_64。运行用系统 Python 与系统包 `python3-bpfcc`，不要 `pip install bcc`。
 
 **已支持监控器**（当前真实状态）：
-- active：exec、open、bio、syscall、kfunc（内核 kprobe）、interrupt、page_fault、context_switch、udp（方向/延迟/端口过滤）、shm（次数/错误/延迟，无锁竞争列）、特定进程（process_trade，专用）、nic（低延时网卡）、ufunc（用户态 uprobe，默认 disabled）。
+- active：exec、open、bio、syscall、kfunc（内核 kprobe）、interrupt、page_fault、context_switch、udp（方向、调用耗时）、shm（次数/错误/延迟，无锁竞争列）、特定进程（process_trade，专用）、nic（低延时网卡）、ufunc（用户态 uprobe，默认 disabled）。
 - experimental：fdcount、queue_depth、tcp_connection。都未接入默认配置，但都有 C 文件。queue_depth 不是硬件队列深度。tcp_connection 不是当前连接数。
 
 **nic（低延时网卡）**：`nic.py` / `nic.c` 已接入，探针是通用 netdev/napi。SWIFT-2200N 的 driver 符号仍是占位，`queue_events` 不是硬件队列深度。默认 `enabled: false`。`-m nic` 可以显式加载，这不等于硬件验证已通过。`analysis/collect_nic_metrics.py --product SWIFT-2200N` 只给采集结果打产品标记，不能代替真卡证据。
@@ -57,7 +57,7 @@ sudo python3 main.py --daemon-stop
   ```
 - `--type all` 遍历 `monitor_types` 并调用对应 `analyze_*`。context_switch、shm 不在列表中。
 - `analyze_nic` 只汇总报文数、字节、延迟和 `queue_events`，不是硬件队列深度分析。
-- `analyze_udp` 汇总报文、字节、方向和按次数加权的延迟，不累加吞吐速率。`target_ports` 没有内核过滤。
+- `analyze_udp` 按方向汇总成功调用次数、返回字节及含等待的调用耗时，单独展示历史口径。`target_ports` 没有内核过滤。
 - `analyze_process_trade` 分 syscall / ipc。IPC 行的 error、min、max 是采集端填的 0，报告不当成测得值。
 - `analyze_ufunc` 按函数汇总次数与延迟。这不是 uprobe 附着成功的证据。
 
@@ -88,7 +88,7 @@ monitors:
 ## 注意事项与限制
 
 - 必须 root 或具备 CAP_SYS_ADMIN 能力。
-- 单元测试用 mock BCC，不需要 root。Kylin 上的 udp smoke 不能代替交易机证据。`verification/cases/` 目前没有归档案例。
+- 单元测试用 mock BCC，不需要 root。Kylin 上的 udp smoke 不能代替交易机证据。UDP 回环验收见 `verification/cases/udp.case.md`。
 - tools/ops smoke 每次在独立临时目录写 CSV，成功时输出目录路径，避免触发常规 output 目录的保留清理。
 - 任何新能力必须遵守硬约束（BCC 路线、无愿景文档）。
 - 下一阶段工作唯一来源：docs/ROADMAP.md。
@@ -111,6 +111,11 @@ sudo python3 main.py -c config/monitor_config.trading_server.yaml
 修复前 Python 期望 map `process_trade_stats`，C 使用 `trade_syscall_stats`，CSV 可能一直为空。现已统一为 `process_trade_stats` / `process_trade_ipc_stats`。
 
 ## udp / nic filtering
+
+UDP 只统计配对成功且返回值非负的 udp_sendmsg、udp_recvmsg 调用。按线程和方向配对，按线程组主进程名与方向汇总。零字节成功计一次，失败不计。min_packet_size 按单次返回字节数过滤，等于阈值时保留。
+
+CSV 保留 packet_count 列名表示成功调用次数，total_bytes 是返回值之和。重复读取（MSG_PEEK）、截断和合并发送可能使调用数与线上包数不同。avg_latency_us、min_latency_us、max_latency_us 为函数耗时，含阻塞等待。latency_sample_count 等于已配对成功调用数，call_total_ns 为其总耗时。throughput_mbps 保留空列。并发更新时极值为近似值，漏探针或 map 满可能少计。
+
 
 - `target_processes`：已生效（空列表 = 全部）。
 - `target_ports`（udp）、`target_interfaces`（nic）：**暂不支持**（C 侧 key 无字段）；非空配置会打 WARNING。

@@ -7,6 +7,6 @@
 - 环境不可用返回 3 并记录原因；不得把 Kylin 的 unit 结果或“未运行”写成真机通过。
 - `tools/ops doctor` 与 `tools/ops smoke` 是入口；案例只引用它们，不复制实现。
 
-当前 `cases/` 只有 `.gitkeep`，没有归档的交易机案例。Kylin 上的 unit 与 udp smoke 不是本目录的通过证据。
+`cases/udp.case.md` 是回环复验步骤，尚无交易机归档证据。Kylin 上的 unit 与 udp smoke 不是本目录的通过证据。
 
 Kylin 的 `~/ebpf` 保留历史运行产物：`logs/`、`analysis/reports/`（三台服务器 2025-11-05～07 报告）、`temp/nic_latency_spike/`。同步脚本排除这些目录，不覆盖、不删除。这些产物没有按本目录的 `manifest.json` 归档，不能单独当成当前验收通过。

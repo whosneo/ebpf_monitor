@@ -124,7 +124,7 @@ monitors:
     interval: 2              # 统计周期（秒）
     target_ports: []         # 未实现内核过滤；非空只打 WARNING
     target_processes: ["zmb", "zme"]  # 占位 comm；空列表=全部且不启用内核 PID 过滤
-    min_packet_size: 0       # 最小报文大小过滤（字节）
+    min_packet_size: 0       # 单次成功调用最小返回字节数（含边界）
 
   # 共享内存通信监控
   shm:

@@ -143,3 +143,41 @@ def test_preprocess_recognizes_trade_prefixes():
     with open(path, "r", encoding="utf-8") as handle:
         text = handle.read()
     assert "nic|udp|process_trade|ufunc" in text
+
+
+def test_udp_call_times_separate_directions_and_legacy(tmp_path):
+    header = ["timestamp", "comm", "direction", "packet_count", "total_bytes",
+              "avg_latency_us", "min_latency_us", "max_latency_us",
+              "latency_sample_count", "call_total_ns"]
+    rows = [
+        [1, "old", "SEND", 9, 900, 100, 10, 200, "", ""],
+        [2, "zmb", "SEND", 1, 100, 1, 1, 1, 1, 1000],
+        [3, "zmb", "SEND", 3, 300, 3, 3, 3, 3, 9000],
+        [4, "zmb", "RECV", 1, 0, 5, 5, 5, 1, 5000],
+    ]
+    _write_daily(tmp_path, "udp", header, rows)
+    assert run_analysis(_analyzer(tmp_path), "udp", DATE) == []
+    report = _report(tmp_path, "udp")
+    assert "SEND 调用=4 字节=400 样本=4 总耗时(ns)=10000 平均耗时(us)=2.500" in report
+    assert "RECV 调用=1 字节=0 样本=1 总耗时(ns)=5000 平均耗时(us)=5.000" in report
+    assert "历史 UDP" in report and "总报文: 9" in report
+
+
+def test_udp_preprocess_legacy_then_current(tmp_path):
+    import subprocess
+
+    raw = tmp_path / "raw" / "testhost"
+    raw.mkdir(parents=True)
+    header = ("timestamp,time_str,comm,direction,packet_count,total_bytes,size_mb,"
+              "avg_latency_us,min_latency_us,max_latency_us,throughput_mbps")
+    row = "1,2026-12-09 12:00:00,zmb,SEND,1,100,0,2,2,2,"
+    (raw / "udp_20261209_010000.csv").write_text(header + "\r\n" + row + "1\r\n")
+    (raw / "udp_20261209_020000.csv").write_text(
+        header + ",latency_sample_count,call_total_ns\r\n" + row + ",1,2000\r\n")
+    subprocess.run(["bash", os.path.join(ANALYSIS_DIR, "preprocess_data.sh"),
+                    "-o", str(raw.parent), "-d", str(tmp_path / "daily_data"),
+                    "--hostname", "testhost", "-t", "udp", "2026-12-09"], check=True)
+    assert run_analysis(_analyzer(tmp_path), "udp", DATE) == []
+    report = _report(tmp_path, "udp")
+    assert "SEND 调用=1 字节=100 样本=1" in report
+    assert "历史 UDP" in report and "总报文: 1" in report

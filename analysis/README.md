@@ -23,7 +23,7 @@
 - interrupt
 - page_fault
 - nic（报文数、字节、延迟、`queue_events` 汇总）
-- udp（报文、字节、方向、按次数加权的延迟；不累加吞吐速率）
+- udp（按方向汇总成功调用、返回字节、调用耗时，历史数据单列）
 - process_trade（syscall / ipc 分开；IPC 的 error/min/max 是填充 0）
 - ufunc（按函数汇总次数与延迟；不是 uprobe 附着证据）
 

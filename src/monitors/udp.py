@@ -1,25 +1,6 @@
 #!/usr/bin/env python
-"""
-UDP网络通信监控器
+"""UDP 统计成功收发调用的返回字节和函数耗时，含阻塞等待。"""
 
-负责加载和管理UDP网络通信监控eBPF程序，统计UDP收发速率、延迟分布。
-采用统计模式，在内核态累积UDP统计，定期批量输出。
-
-统计维度：
-- (进程名, 方向) -> (报文数, 总字节, 延迟统计)
-
-支持的监控场景：
-- ZMB中间件UDP通信监控
-- UDP报文延迟分析
-- UDP收发速率统计
-
-模式：STATISTICAL（统计聚合）
-"""
-
-# 标准库导入
-
-
-# 本地模块导入
 from .base import BaseMonitor
 from ..utils.monitor_data_utils import MonitorDataUtils
 from ..utils.decorators import register_monitor
@@ -38,20 +19,12 @@ def direction_to_str(direction):
         return "RECV"
     return "UNKNOWN"
 
-def calc_drop_rate(count, drop_count):
-    """计算丢包率（百分比）"""
-    total = count + drop_count
-    if total == 0:
-        return 0.0
-    return (drop_count * 100.0) / total
-
-# ==================== UDP监控器 ====================
 
 @register_monitor("udp")
 class UdpMonitor(BaseMonitor):
     """UDP网络通信监控器 - 统计聚合模式
     
-    监控UDP收发报文数、字节数和延迟。
+    监控 UDP 成功调用次数、字节数和耗时。
     使用 MonitorDataUtils 进行通用的数据处理和格式化。
     """
 
@@ -86,22 +59,23 @@ class UdpMonitor(BaseMonitor):
         ("avg_latency_us", ("total_ns", "count"), MonitorDataUtils.calc_avg_latency_us),
         ("min_latency_us", "min_ns", MonitorDataUtils.calc_min_latency_us),
         ("max_latency_us", "max_ns", MonitorDataUtils.calc_max_latency_us),
-        ("throughput_mbps", ("total_bytes", "total_ns"), MonitorDataUtils.calc_throughput_mbps),
+        ("throughput_mbps", "total_ns", lambda _: ""),  # 保留历史列，不能由调用耗时推算吞吐
+        ("latency_sample_count", "count"),
+        ("call_total_ns", "total_ns"),
     ]
 
     CONSOLE_FORMAT = (
-        "{:<16} {:>6} {:>10} {:>10} {:>10} {:>10} {:>10} {:>12}",
+        "{:<16} {:>6} {:>10} {:>10} {:>10} {:>10} {:>10}",
         [
             "comm",
             ("direction", direction_to_str),
             "count",
             ("total_bytes", MonitorDataUtils.format_bytes),
-            (("total_ns", "count"), lambda tn, c: MonitorDataUtils.format_latency_ms(MonitorDataUtils.calc_avg_latency_us(tn, c))),
-            ("min_ns", lambda ns: MonitorDataUtils.format_latency_ms(MonitorDataUtils.calc_min_latency_us(ns))),
-            ("max_ns", lambda ns: MonitorDataUtils.format_latency_ms(MonitorDataUtils.calc_max_latency_us(ns))),
-            (("total_bytes", "total_ns"), lambda tb, tn: MonitorDataUtils.format_throughput(MonitorDataUtils.calc_throughput_mbps(tb, tn))),
+            (("total_ns", "count"), lambda tn, c: "{:.3f}".format(MonitorDataUtils.calc_avg_latency_us(tn, c))),
+            ("min_ns", lambda ns: "{:.3f}".format(MonitorDataUtils.calc_min_latency_us(ns))),
+            ("max_ns", lambda ns: "{:.3f}".format(MonitorDataUtils.calc_max_latency_us(ns))),
         ],
-        ["COMM", "DIR", "COUNT", "BYTES", "AVG_LAT", "MIN_LAT", "MAX_LAT", "THROUGHPUT"],
+        ["COMM", "DIR", "COUNT", "BYTES", "AVG_US", "MIN_US", "MAX_US"],
     )
 
     def _initialize(self, config):
@@ -121,9 +95,10 @@ class UdpMonitor(BaseMonitor):
         return bool(getattr(self, "_pid_filter_enabled", False))
 
     def get_extra_cflags(self):
-        if self._pid_filter_targets_nonempty():
-            return ["-DENABLE_PID_FILTER=1"]
-        return []
+        flags = ["-DENABLE_PID_FILTER=1"] if self._pid_filter_targets_nonempty() else []
+        if self.min_packet_size:
+            flags.append("-DUDP_MIN_BYTES={}".format(self.min_packet_size))
+        return flags
 
     def _configure_ebpf_program(self):
         self._sync_pid_allow()
@@ -138,22 +113,4 @@ class UdpMonitor(BaseMonitor):
         self._sync_pid_allow()
 
     def should_collect(self, key, value):
-        """判断是否应该收集数据"""
-        # 目标进程过滤（空列表 = 全部）
-        if not self._ptm.should_include_comm(getattr(key, "comm", b"")):
-            return False
-        # 最小报文大小过滤
-        if self.min_packet_size > 0:
-            avg_bytes = value.total_bytes / value.count if value.count > 0 else 0
-            if avg_bytes < self.min_packet_size:
-                return False
-        return True
-
-    def should_retain(self, key, value):
-        """非目标进程的 key 弹出丢弃。报文偏小则保留，避免每轮清零后永远过不了阈值。"""
-        if not self._ptm.should_include_comm(getattr(key, "comm", b"")):
-            return False
-        if self.min_packet_size <= 0:
-            return False
-        avg_bytes = value.total_bytes / value.count if value.count > 0 else 0
-        return avg_bytes < self.min_packet_size
+        return self._ptm.should_include_comm(getattr(key, "comm", b""))

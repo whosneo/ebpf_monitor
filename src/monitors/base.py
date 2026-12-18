@@ -631,7 +631,7 @@ class BaseMonitor(ABC):
 
         默认 False：弹出并丢弃。适用于永远不会变成输出行的 key
         （类别关闭、进程名/shmid 不匹配、只看错误且本窗口无错误）。
-        阈值过滤（min_count、min_latency、min_switches、min_packet_size）
+        阈值过滤（min_count、min_latency、min_switches）
         必须返回 True，否则每个采集周期的 pop 会让计数永远达不到阈值。
         """
         return False

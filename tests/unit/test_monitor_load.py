@@ -20,13 +20,13 @@ from src.utils.capability_checker import CapabilityChecker
 REPO_ROOT = Path(__file__).resolve().parents[2]
 EBPF_DIR = REPO_ROOT / "src" / "ebpf"
 
-def test_udp_c_includes_ip_udp_headers():
-    """udp.c must include linux/ip.h and linux/udp.h (sizeof iphdr/udphdr)."""
+def test_udp_pairs_socket_calls_in_process_context():
     text = (EBPF_DIR / "udp.c").read_text()
-    assert "#include <linux/ip.h>" in text
-    assert "#include <linux/udp.h>" in text
-    assert "sizeof(struct iphdr)" in text
-    assert "sizeof(struct udphdr)" in text
+    for name in ("udp_sendmsg", "udp_recvmsg"):
+        assert "kprobe__{}(".format(name) in text
+        assert "kretprobe__{}(".format(name) in text
+    assert "kprobe__udp_rcv(" not in text
+    assert "PT_REGS_RC(ctx)" in text
 
 def test_nic_c_uses_traceable_symbols():
     """nic.c uses Kylin 4.19 exported symbol names."""

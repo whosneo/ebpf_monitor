@@ -148,3 +148,19 @@ def test_shm_uses_ptm(monitor_context):
     key_bad.shmid = 1
     assert m.should_collect(key_ok, MagicMock()) is True
     assert m.should_collect(key_bad, MagicMock()) is False
+
+
+def test_udp_successful_calls_and_size_threshold(monitor_context):
+    monitor = UdpMonitor(monitor_context, {
+        "enabled": True, "interval": 2.0, "target_processes": ["zmb"],
+        "min_packet_size": 64,
+    })
+    assert monitor.get_extra_cflags() == ["-DENABLE_PID_FILTER=1", "-DUDP_MIN_BYTES=64"]
+    data = dict(timestamp=1, comm="zmb", direction=2, count=2, total_bytes=200,
+                total_ns=7500, min_ns=2500, max_ns=5000)
+    row = monitor.format_for_csv(data)
+    assert row["direction"] == "RECV"
+    assert row["packet_count"] == row["latency_sample_count"] == 2
+    assert row["call_total_ns"] == 7500
+    assert row["avg_latency_us"] == 3.75
+    assert row["throughput_mbps"] == ""

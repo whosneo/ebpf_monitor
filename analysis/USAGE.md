@@ -61,7 +61,7 @@ python3 analyzer.py --date 20251103 --type nic --hostname server1 \
 
 `--type` 可选项：`exec`、`bio`、`kfunc`、`open`、`syscall`、`interrupt`、`page_fault`、`nic`、`udp`、`process_trade`、`ufunc`、`all`。
 
-`all` 遍历 `monitor_types` 并调用对应 `analyze_*`。context_switch、shm 不会被分析。`analyze_udp` 不累加吞吐速率。`analyze_process_trade` 把 IPC 的 error/min/max 当成填充 0。`analyze_ufunc` 不是 uprobe 附着证据。
+`all` 遍历 `monitor_types` 并调用对应 `analyze_*`。context_switch、shm 不会被分析。`analyze_udp` 按方向用 call_total_ns 除以 latency_sample_count 计算平均调用耗时，包含阻塞等待。旧 CSV 单列，接收字节和配对延迟仅供回溯。`analyze_process_trade` 把 IPC 的 error/min/max 当成填充 0。`analyze_ufunc` 不是 uprobe 附着证据。
 
 报告路径：`reports/<hostname>/<type>_<YYYYMMDD>.txt`。
 

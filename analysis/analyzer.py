@@ -1546,11 +1546,31 @@ class EBPFAnalyzer:
     # ==================== UDP 分析 ====================
     @capture_output_to_file
     def analyze_udp(self, date_str: str):
-        """汇总 UDP CSV：报文、字节、方向、按次数加权的延迟。"""
+        """新旧口径分开，成功调用耗时按方向汇总。"""
         df = self.load_daily_data(date_str, 'udp')
         if df is None or df.empty:
             return
 
+        if 'latency_sample_count' in df:
+            current = df['latency_sample_count'].notna()
+            if current.any():
+                print(f"UDP 成功调用 - {date_str}（含阻塞等待，不代表网络时延）")
+                print("target_ports 没有内核过滤。")
+                calls = df.loc[current]
+                for direction, group in calls.groupby('direction'):
+                    count = int(group['packet_count'].sum())
+                    size = int(group['total_bytes'].sum())
+                    samples = int(group['latency_sample_count'].sum())
+                    total = int(group['call_total_ns'].sum())
+                    avg = f"{total / samples / 1000:.3f}" if samples else "不可用"
+                    print(f"{direction} 调用={count} 字节={size} 样本={samples} "
+                          f"总耗时(ns)={total} 平均耗时(us)={avg}")
+                self._print_rank(calls, 'comm', 'packet_count', '进程调用排名')
+            df = df.loc[~current]
+            if df.empty:
+                return
+
+        print("历史 UDP 口径：接收字节、进程归属和配对延迟不可靠，仅供回溯。")
         count_col = self._count_column(df, 'packet_count')
         total_pkts = int(df[count_col].sum()) if count_col else 0
         total_bytes = int(df['total_bytes'].sum()) if 'total_bytes' in df.columns else 0

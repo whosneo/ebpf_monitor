@@ -179,6 +179,10 @@ process_file() {
     
     # 获取文件头
     local header=$(head -n 1 "$input_file")
+    # 旧 UDP 文件缺少末尾两个调用耗时字段，统一表头，短行由 pandas 补空。
+    if [[ $monitor_type == udp && $header != *latency_sample_count* && $header == *throughput_mbps* ]]; then
+        header="${header%$'\r'},latency_sample_count,call_total_ns"
+    fi
     if [ -z "$header" ]; then
         log_warn "文件为空: $input_file"
         return 1
@@ -204,6 +208,10 @@ process_file() {
         local output_file="$DAILY_DATA_DIR/$HOSTNAME/${monitor_type}_${compact_date}.csv"
         output_files+=("$output_file")
         
+        if [[ $monitor_type == udp && -f $output_file && $header == *latency_sample_count* ]] &&
+                [[ $(head -n 1 "$output_file") != *latency_sample_count* ]]; then
+            sed -i '1{ /latency_sample_count/!s/throughput_mbps\r*$/throughput_mbps,latency_sample_count,call_total_ns/; }' "$output_file"
+        fi
         # 如果文件不存在，创建并写入头部
         if [ ! -f "$output_file" ]; then
             # open类型需要精简表头
