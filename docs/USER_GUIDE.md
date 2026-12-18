@@ -89,6 +89,7 @@ monitors:
 
 - 必须 root 或具备 CAP_SYS_ADMIN 能力。
 - 单元测试用 mock BCC，不需要 root。Kylin 上的 udp smoke 不能代替交易机证据。`verification/cases/` 目前没有归档案例。
+- tools/ops smoke 每次在独立临时目录写 CSV，成功时输出目录路径，避免触发常规 output 目录的保留清理。
 - 任何新能力必须遵守硬约束（BCC 路线、无愿景文档）。
 - 下一阶段工作唯一来源：docs/ROADMAP.md。
 

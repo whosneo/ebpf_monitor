@@ -19,6 +19,7 @@
 - **experimental**：fdcount、queue_depth、tcp_connection。都未接入默认配置。queue_depth 的 map 是 `queue_depth_stats`，深度是 issue 时 inflight 均值。tcp_connection 只计 `sock:inet_sock_set_state` 变迁，不是当前连接数。cache_miss、memory_pressure、tcp_full、system_summary 已取消注册。
 
 **运行时稳定性（已实现）**：
+- tools/ops smoke 使用独立临时 CSV 目录，常规监控仍按配置执行保留策略。
 - 命令行 `-m <names>` 显式选择会忽略这些监控器在 YAML 里的 `enabled: false`（仅本次进程，不改配置）；不传 `-m` 时仍只启动 yaml 中 enabled 的监控器。
 - `restart_monitor`：Factory 新建实例（不复用 cleanup 后对象）。
 - Watchdog：死线程 / stale success / error delta + 重启退避。

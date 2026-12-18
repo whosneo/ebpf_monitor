@@ -195,3 +195,19 @@ def test_event_loop_updates_last_success_ts(monitor_context):
     m._event_monitor_loop()
     assert calls["n"] == 1
     assert m.last_success_ts > 0.0
+
+
+def test_udp_smoke_isolates_csv_before_retention(tmp_path, monkeypatch):
+    from tools.ops import smoke
+    from src.utils import application_context
+
+    context = MagicMock()
+    context.return_value.get_monitor_registry.return_value.get_monitor_names.return_value = ["udp"]
+    context.return_value.get_ebpf_monitor.return_value.get_health.return_value = {
+        "monitors": {"udp": {"running": True, "last_success_ts": 1}}}
+    monkeypatch.setattr(application_context, "ApplicationContext", context)
+    monkeypatch.setattr(smoke.tempfile, "tempdir", str(tmp_path))
+    report = smoke.run(monitor="udp", preflight=False, sleep_fn=lambda _: None)
+    assert report.exit_code() == 0
+    directory = Path(context.call_args[1]["output_dir"])
+    assert directory.is_dir() and directory.parent == tmp_path

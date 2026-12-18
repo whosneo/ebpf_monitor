@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """单监控器冒烟：真加载、真 attach、等一个周期、读健康、清理。"""
 
+import tempfile
 import time
 from pathlib import Path
 
@@ -82,7 +83,9 @@ def run(root=None, monitor=None, seconds=5, config_path=None, preflight=True, sl
     ebpf = None
     context = None
     try:
-        context = ApplicationContext(str(config_path))
+        # OutputController 在构造时即执行保留策略，必须提前隔离。
+        output_dir = tempfile.mkdtemp(prefix="ebpf-smoke-")
+        context = ApplicationContext(str(config_path), output_dir=output_dir)
         registry = context.get_monitor_registry()
         context.config_manager.parse_validate_monitors_config([monitor])
         if monitor not in registry.get_monitor_names():
@@ -122,7 +125,7 @@ def run(root=None, monitor=None, seconds=5, config_path=None, preflight=True, sl
                            item.get("map_lookup_fail_count")))
             return report
         report.add("smoke", STATUS_OK, "monitor_ok",
-                   "{} 在 {}s 内采集成功".format(monitor, seconds))
+                   "{} 在 {}s 内采集成功 output={}".format(monitor, seconds, output_dir))
         return report
     except Exception as error:
         report.add("smoke", STATUS_FAIL, "smoke_exception", str(error))

@@ -25,12 +25,13 @@ class ApplicationContext:
     替代直接使用单例模式，提高可测试性和灵活性。
     """
 
-    def __init__(self, config_file="config/monitor_config.yaml"):
+    def __init__(self, config_file="config/monitor_config.yaml", output_dir="output"):
         """
         初始化应用上下文
         
         Args:
             config_file: 配置文件路径
+            output_dir: CSV 写入和保留策略的作用目录
         """
         # 组件缓存字典
         self.components = {}
@@ -48,7 +49,7 @@ class ApplicationContext:
         # 4. OutputController (依赖ConfigManager和LogManager)
         self.output_controller = OutputController(
             self.config_manager,
-            self.log_manager
+            self.log_manager, output_dir=output_dir
         )
 
         # 5. DaemonManager (依赖LogManager和base_dir)
