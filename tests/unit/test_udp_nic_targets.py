@@ -176,14 +176,14 @@ def test_udp_flip_waits_for_old_writers_and_aggregates_slots(monitor_context):
 
     class Value(ct.Structure):
         _fields_ = [(k, ct.c_uint64) for k in
-                    ("count", "total_bytes", "total_ns", "min_ns", "max_ns")]
+                    ("count", "total_bytes", "total_ns", "min_ns", "max_ns", "generation")]
 
     monitor = UdpMonitor(monitor_context, {"enabled": True, "interval": 2.0})
     monitor.bpf = MockBPF()
     table = monitor.bpf.get_table("udp_stats")
     old, new = Key(b"worker", 1, 0), Key(b"worker", 1, 1)
     table[old] = [Value(), Value(2, 200, 300, 100, 200), Value(1, 50, 50, 50, 50)]
-    table[new] = [Value(1, 8, 10, 10, 10)]
+    table[new] = [Value(1, 8, 10, 10, 10, 1), Value(10, 1000, 1000, 100, 100, 0)]
     generations = monitor.bpf.get_table("udp_generation")
     generations.Leaf = ct.c_uint
     generations[0] = ct.c_uint(0)
@@ -192,7 +192,7 @@ def test_udp_flip_waits_for_old_writers_and_aggregates_slots(monitor_context):
     sequence.__getitem__.side_effect = [[1, 2], [1, 3], [3, 3], [4, 4]]
     monitor.bpf._tables["udp_sequence"] = sequence
     counters = monitor.bpf.get_table("udp_failures")
-    for i in range(6):
+    for i in range(7):
         counters[i] = [0, 0]
     counters[4] = [1, 2]
     monitor._collect_and_output()
@@ -208,6 +208,7 @@ def test_udp_flip_waits_for_old_writers_and_aggregates_slots(monitor_context):
     assert monitor.collect_error_count == 1
     assert not table.keys()
     assert monitor.output_controller.handle_data.call_count == 2
+    assert monitor.output_controller.handle_data.call_args[0][1]["count"] == 1
 
 
 def test_udp_writer_timeout_preserves_unread_keys(monitor_context, monkeypatch):

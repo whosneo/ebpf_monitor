@@ -33,6 +33,9 @@ sourcecheck:
 
 test:
 	$(PYTHON) -m pytest tests/ -q
+ifeq ($(UDP_COST),1)
+	sudo $(PYTHON) -m tools.ops.udp_cost
+endif
 ifeq ($(UDP_STRESS),1)
 	sudo $(PYTHON) -m tools.ops.udp_stress
 endif

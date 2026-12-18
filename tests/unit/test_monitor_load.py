@@ -24,9 +24,14 @@ def test_udp_pairs_socket_calls_in_process_context():
     text = (EBPF_DIR / "udp.c").read_text()
     for name in ("udp_sendmsg", "udp_recvmsg"):
         assert "kprobe__{}(".format(name) in text
-        assert "kretprobe__{}(".format(name) in text
+        assert "ret_{}(".format(name) in text
+        assert "kretprobe__{}(".format(name) not in text
     assert "kprobe__udp_rcv(" not in text
     assert "PT_REGS_RC(ctx)" in text
+    bpf = MagicMock()
+    UdpMonitor.attach_returns(bpf)
+    for name in ("udp_sendmsg", "udp_recvmsg"):
+        bpf.attach_kretprobe.assert_any_call(event=name, fn_name="ret_" + name, maxactive=1024)
 
 def test_nic_c_uses_traceable_symbols():
     """nic.c uses Kylin 4.19 exported symbol names."""

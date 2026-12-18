@@ -485,7 +485,7 @@ class BaseMonitor(ABC):
     def _stats_keys(self, table):
         return list(table.keys())
 
-    def _stat_value(self, value):
+    def _stat_value(self, key, value):
         return value
 
     def _collect_and_output(self):
@@ -584,7 +584,7 @@ class BaseMonitor(ABC):
                     continue
 
                 try:
-                    value = self._stat_value(monitor_stats.pop(key))
+                    value = self._stat_value(key, monitor_stats.pop(key))
                     stat_data = {"timestamp": time.time()}
                     stat_data.update(DataProcessor.struct_to_dict(key))
                     stat_data.update(DataProcessor.struct_to_dict(value))

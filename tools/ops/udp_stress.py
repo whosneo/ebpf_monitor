@@ -69,6 +69,10 @@ def trial(root, mode):
                 row["errors"] = (monitor.collect_error_count + monitor.map_lookup_fail_count +
                                  output.output_drop_count["udp"] + output.output_error_count["udp"])
                 row["pending"] = len(list(monitor.bpf.get_table("udp_start_ts").keys()))
+                row["pending"] += sum(bool(v.send_ns) + bool(v.recv_ns)
+                                      for v in monitor.bpf.get_table("udp_thread_ts").values())
+                if mode != "all":
+                    row["retained_threads"] = len(list(monitor.bpf.get_table("udp_thread_ts").keys()))
                 row["udp_failures"] = monitor.get_health()["udp_failures"]
                 with next(work.glob("udp_*.csv")).open(newline="") as stream:
                     data = list(csv.DictReader(stream))
@@ -91,6 +95,8 @@ def trial(root, mode):
 def accurate(row):
     if row["mode"] == "off":
         return True
+    if row.get("retained_threads", 0) or any(row.get("udp_failures", {}).values()):
+        return False
     if row["errors"] or row["pending"] or (row["mode"] != "all" and row["foreign"]):
         return False
     for direction in ("SEND", "RECV"):

@@ -104,7 +104,14 @@ class UdpMonitor(BaseMonitor):
             flags.append("-DUDP_MIN_BYTES={}".format(self.min_packet_size))
         return flags
 
+    @staticmethod
+    def attach_returns(bpf):
+        # Allocation covers all in-flight calls, including non-target threads.
+        for symbol in ("udp_sendmsg", "udp_recvmsg"):
+            bpf.attach_kretprobe(event=symbol, fn_name="ret_" + symbol, maxactive=1024)
+
     def _configure_ebpf_program(self):
+        self.attach_returns(self.bpf)
         self._sync_pid_allow()
 
     def _sync_pid_allow(self):
@@ -136,11 +143,11 @@ class UdpMonitor(BaseMonitor):
                 raise RuntimeError("UDP writers did not finish: {}".format(sorted(busy)))
         return [key for key in table.keys() if key.generation != active.value]
 
-    def _stat_value(self, value):
+    def _stat_value(self, key, value):
         """每 CPU 独立维护次数、字节和极值。空槽不参与最小值。"""
         total = type(value[0])()
         for part in value:
-            if not part.count:
+            if not part.count or part.generation != key.generation:
                 continue
             if not total.count or part.min_ns < total.min_ns:
                 total.min_ns = part.min_ns
@@ -156,7 +163,7 @@ class UdpMonitor(BaseMonitor):
         super()._collect_and_output()
         counters = self.bpf.get_table("udp_failures")
         names = ("start_failed", "replaced", "unpaired", "comm_failed",
-                 "stats_failed", "delete_failed")
+                 "stats_failed", "delete_failed", "abandoned")
         current = {name: sum(counters[i]) for i, name in enumerate(names)}
         if any(current.values()) and current != self._failures:
             self.collect_error_count += 1

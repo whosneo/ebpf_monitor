@@ -31,3 +31,48 @@ def test_udp_stress_detects_partial_update_and_bad_extrema():
     assert stats["SEND"] == dict(rows=1, missed=1, missing_bytes=200, missing_samples=1,
                                  invalid_rows=1)
     assert stats["RECV"]["missed"] == 3
+
+
+def test_udp_rejects_thread_slot_leaks_and_probe_errors():
+    assert not accurate(dict(result(), retained_threads=1))
+    assert not accurate(dict(result(), udp_failures={"abandoned": 1}))
+
+
+def test_udp_cost_stages_are_cumulative():
+    from pathlib import Path
+    from tools.ops.udp_cost import stages
+
+    source = (Path(__file__).resolve().parents[2] / "src/ebpf/udp.c").read_text()
+    programs = stages(source)
+    assert programs["off"] is None
+    assert programs["full"] == source
+    assert programs["entry"].count("int kprobe__") == 2
+    assert "ret_udp_" not in programs["entry"]
+    assert programs["hooks"].count("int ret_udp_") == 2
+    assert "pid_allow.lookup" not in programs["hooks"]
+    assert "pid_allow.lookup" in programs["pid"]
+    assert "bpf_ktime_get_ns" not in programs["pid"]
+    assert "bpf_ktime_get_ns" in programs["pair"]
+    assert "leader->comm" not in programs["pair"]
+    assert "leader->comm" in programs["comm"]
+    assert "udp_stats.lookup" not in programs["comm"]
+    assert "udp_stats.lookup" in programs["full"]
+
+
+def test_udp_cost_detaches_even_when_bpf_has_no_open_tables(monkeypatch):
+    from unittest.mock import MagicMock
+    from tools.ops import udp_cost
+
+    bpf = MagicMock()
+    bpf.__bool__.return_value = False
+    bpf.kprobe_fds = {"probe": 1}
+    monkeypatch.setattr("bpfcc.BPF", MagicMock(return_value=bpf))
+    child = MagicMock()
+    child.stdout.readline.return_value = "ready"
+    child.returncode = 0
+    child.communicate.return_value = ('{"count": 3, "seconds": 1, "load_cpu_pct": 1}', None)
+    popen = MagicMock()
+    popen.return_value.__enter__.return_value = child
+    monkeypatch.setattr(udp_cost.subprocess, "Popen", popen)
+    udp_cost.run("load", "int kprobe__udp_sendmsg(")
+    bpf.cleanup.assert_called_once()

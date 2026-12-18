@@ -5,10 +5,13 @@ import json
 import os
 from pathlib import Path
 import socket
+import struct
 import subprocess
 import sys
 import tempfile
 import time
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack
 from types import SimpleNamespace
 
 
@@ -50,7 +53,34 @@ def verify_csv(path, target, snapshot):
             raise ValueError(row)
 
 
-def collect(work, minimum=0):
+def blocked_receives(cache, count=32):
+    """Force simultaneous in-kernel receives, not Python select() waits."""
+    with ExitStack() as stack:
+        receivers = []
+        for _ in range(count):
+            sock = stack.enter_context(socket.socket(socket.AF_INET, socket.SOCK_DGRAM))
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_RCVTIMEO, struct.pack("ll", 10, 0))
+            sock.bind(("127.0.0.1", 0))
+            receivers.append(sock)
+        sender = stack.enter_context(socket.socket(socket.AF_INET, socket.SOCK_DGRAM))
+        with ThreadPoolExecutor(max_workers=count) as pool:
+            reads = [pool.submit(sock.recv, 101) for sock in receivers]
+            deadline = time.monotonic() + 5
+            try:
+                while sum(bool(v.recv_ns) for v in cache.values()) != count:
+                    if time.monotonic() >= deadline:
+                        raise RuntimeError("could not establish concurrent UDP receives")
+                    time.sleep(0.01)
+            finally:
+                for sock in receivers:
+                    sender.sendto(b"x" * 100, sock.getsockname())
+            for future in reads:
+                if future.result(timeout=5) != b"x" * 100:
+                    raise ValueError("unexpected UDP data")
+    return {"SEND": (count, count * 100), "RECV": (count, count * 100)}
+
+
+def collect(work, minimum=0, saturate=False, blocked=False):
     from src.monitors.udp import UdpMonitor, direction_to_str
     from src.utils.config_manager import ConfigManager
     from src.utils.log_manager import LogManager
@@ -78,7 +108,14 @@ def collect(work, minimum=0):
                        check=True)
         if list(stats.keys()):
             raise ValueError("non-target traffic recorded")
-        if minimum:
+        cache = monitor.bpf.get_table("udp_thread_ts")
+        if saturate:
+            # Synthetic keys have TID 0, so they cannot match the test thread.
+            for i in range(10240):
+                cache[cache.Key((i + 1) << 32)] = cache.Leaf()
+        if blocked:
+            expected = blocked_receives(cache)
+        elif minimum:
             exchange(7, minimum - 1)
             expected = exchange(3, minimum)
         else:
@@ -86,7 +123,7 @@ def collect(work, minimum=0):
         # Read before the production collector pops the same quiescent map.
         snapshot = {}
         for key, value in stats.items():
-            value = monitor._stat_value(value)
+            value = monitor._stat_value(key, value)
             if key.comm.decode() != target or not 0 < value.min_ns <= value.max_ns:
                 raise ValueError((key.comm, value.min_ns, value.max_ns))
             snapshot[direction_to_str(key.direction)] = (value.count, value.total_bytes, value.total_ns)
@@ -95,14 +132,30 @@ def collect(work, minimum=0):
             raise ValueError("application/map mismatch")
         if list(monitor.bpf.get_table("udp_start_ts").keys()):
             raise ValueError("unpaired calls")
+        if saturate:
+            if cache.Key((os.getpid() << 32) | os.getpid()) in cache:
+                raise ValueError("expected the full-cache fallback")
+        else:
+            if blocked:
+                deadline = time.monotonic() + 2
+                while len(list(cache.keys())) > 1 and time.monotonic() < deadline:
+                    time.sleep(0.01)
+                print("post-exit slots", len(list(cache.keys())))
+            slots, = cache.values()
+            if slots.send_ns or slots.recv_ns:
+                raise ValueError("uncleared thread timestamps")
         output.register_monitor("udp", monitor)
         if not output.start():
             raise RuntimeError("output start failed")
         monitor._collect_and_output()
-        if not minimum:
+        if monitor.collect_error_count or monitor.map_lookup_fail_count:
+            raise ValueError(monitor.get_health())
+        if not minimum and not blocked:
             exchange(1, 0)
-            zero = {direction_to_str(k.direction): (sum(p.count for p in v), sum(p.total_bytes for p in v))
-                    for k, v in stats.items()}
+            zero = {}
+            for key, parts in stats.items():
+                value = monitor._stat_value(key, parts)
+                zero[direction_to_str(key.direction)] = (value.count, value.total_bytes)
             if zero != {"SEND": (1, 0), "RECV": (1, 0)}:
                 raise ValueError(("zero-length datagram", zero))
             print("zero-length map", zero)
@@ -146,4 +199,8 @@ if __name__ == "__main__":
     analyze(work_dir, collect(work_dir))
     threshold_dir = work_dir / "min64"
     analyze(threshold_dir, collect(threshold_dir, minimum=64))
+    blocked_dir = work_dir / "blocked"
+    analyze(blocked_dir, collect(blocked_dir, blocked=True))
+    fallback_dir = work_dir / "full-cache"
+    analyze(fallback_dir, collect(fallback_dir, saturate=True))
     print("UDP accuracy passed", work_dir)

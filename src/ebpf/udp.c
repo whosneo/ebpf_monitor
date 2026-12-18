@@ -17,6 +17,7 @@ struct udp_stats_value_t {
     u64 total_ns;
     u64 min_ns;
     u64 max_ns;
+    u64 generation;
 };
 
 struct udp_call_t {
@@ -24,18 +25,36 @@ struct udp_call_t {
     u64 direction;
 };
 
+/* A thread owns its two timestamps even when a blocking receive migrates. */
+struct udp_slots_t {
+    u64 send_ns;
+    u64 recv_ns;
+};
+
 BPF_HASH(pid_allow, u32, u8, 1024);
 BPF_TABLE("percpu_hash", struct udp_stats_key_t, struct udp_stats_value_t, udp_stats, 10240);
 BPF_ARRAY(udp_generation, u32, 1);
 /* Odd while a CPU may still write the generation it observed. */
 BPF_PERCPU_ARRAY(udp_sequence, u64, 1);
-enum failure { START_FAILED, REPLACED, UNPAIRED, COMM_FAILED, STATS_FAILED, DELETE_FAILED };
-BPF_PERCPU_ARRAY(udp_failures, u64, 6);
+enum failure { START_FAILED, REPLACED, UNPAIRED, COMM_FAILED, STATS_FAILED, DELETE_FAILED, ABANDONED };
+BPF_PERCPU_ARRAY(udp_failures, u64, 7);
+BPF_HASH(udp_thread_ts, u64, struct udp_slots_t, 10240);
+/* Keep the original in-flight capacity if all reusable slots are occupied. */
 BPF_HASH(udp_start_ts, struct udp_call_t, u64, 10240);
 
 static __always_inline int failure(u32 index) {
     u64 *n = udp_failures.lookup(&index);
     if (n) (*n)++;
+    return 0;
+}
+
+TRACEPOINT_PROBE(sched, sched_process_exit) {
+    u64 id = bpf_get_current_pid_tgid();
+    struct udp_slots_t *slots = udp_thread_ts.lookup(&id);
+    if (slots) {
+        if (slots->send_ns || slots->recv_ns) failure(ABANDONED);
+        if (udp_thread_ts.delete(&id)) failure(DELETE_FAILED);
+    }
     return 0;
 }
 
@@ -47,6 +66,17 @@ static __always_inline int enter_udp(u64 direction) {
     if (!pid_allow.lookup(&pid)) return 0;
 #endif
     u64 now = bpf_ktime_get_ns();
+    struct udp_slots_t *slots = udp_thread_ts.lookup(&call.pid_tgid);
+    if (slots) {
+        u64 *slot = direction == DIR_SEND ? &slots->send_ns : &slots->recv_ns;
+        if (*slot) failure(REPLACED);
+        *slot = now;
+        return 0;
+    }
+    struct udp_slots_t initial = {};
+    if (direction == DIR_SEND) initial.send_ns = now;
+    else initial.recv_ns = now;
+    if (!udp_thread_ts.insert(&call.pid_tgid, &initial)) return 0;
     if (udp_start_ts.lookup(&call)) failure(REPLACED);
     if (udp_start_ts.update(&call, &now)) return failure(START_FAILED);
     return 0;
@@ -54,7 +84,19 @@ static __always_inline int enter_udp(u64 direction) {
 
 static __always_inline int exit_udp(struct pt_regs *ctx, u64 direction) {
     struct udp_call_t call = {bpf_get_current_pid_tgid(), direction};
-    u64 *start = udp_start_ts.lookup(&call);
+    struct udp_slots_t *slots = udp_thread_ts.lookup(&call.pid_tgid);
+    u64 start = 0;
+    if (slots) {
+        u64 *slot = direction == DIR_SEND ? &slots->send_ns : &slots->recv_ns;
+        start = *slot;
+        *slot = 0;
+    } else {
+        u64 *saved = udp_start_ts.lookup(&call);
+        if (saved) {
+            start = *saved;
+            if (udp_start_ts.delete(&call)) failure(DELETE_FAILED);
+        }
+    }
     if (!start) {
 #ifdef ENABLE_PID_FILTER
         u32 pid = call.pid_tgid >> 32;
@@ -62,8 +104,7 @@ static __always_inline int exit_udp(struct pt_regs *ctx, u64 direction) {
 #endif
         return failure(UNPAIRED);
     }
-    u64 elapsed = bpf_ktime_get_ns() - *start;
-    if (udp_start_ts.delete(&call)) failure(DELETE_FAILED);
+    u64 elapsed = bpf_ktime_get_ns() - start;
 
     /* Both functions return signed int. Zero-length datagrams are valid. */
     int bytes = (int)PT_REGS_RC(ctx);
@@ -92,6 +133,11 @@ static __always_inline int exit_udp(struct pt_regs *ctx, u64 direction) {
         val = udp_stats.lookup(&key);
     }
     if (val) {
+        /* A recycled per-CPU hash element can retain another CPU's old slot. */
+        if (val->generation != key.generation) {
+            __builtin_memset(val, 0, sizeof(*val));
+            val->generation = key.generation;
+        }
         if (!val->count || elapsed < val->min_ns) val->min_ns = elapsed;
         if (elapsed > val->max_ns) val->max_ns = elapsed;
         val->count++;
@@ -108,7 +154,7 @@ int kprobe__udp_sendmsg(struct pt_regs *ctx) {
     return enter_udp(DIR_SEND);
 }
 
-int kretprobe__udp_sendmsg(struct pt_regs *ctx) {
+int ret_udp_sendmsg(struct pt_regs *ctx) {
     return exit_udp(ctx, DIR_SEND);
 }
 
@@ -116,6 +162,6 @@ int kprobe__udp_recvmsg(struct pt_regs *ctx) {
     return enter_udp(DIR_RECV);
 }
 
-int kretprobe__udp_recvmsg(struct pt_regs *ctx) {
+int ret_udp_recvmsg(struct pt_regs *ctx) {
     return exit_udp(ctx, DIR_RECV);
 }

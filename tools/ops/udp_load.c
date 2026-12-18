@@ -11,7 +11,9 @@
 
 #define THREADS 4
 #define BINS 100001
+#ifndef SECONDS
 #define SECONDS 10
+#endif
 static unsigned long hist[THREADS][BINS];
 static pthread_barrier_t ready;
 static unsigned long deadline;
