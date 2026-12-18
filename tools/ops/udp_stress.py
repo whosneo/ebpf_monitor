@@ -69,6 +69,7 @@ def trial(root, mode):
                 row["errors"] = (monitor.collect_error_count + monitor.map_lookup_fail_count +
                                  output.output_drop_count["udp"] + output.output_error_count["udp"])
                 row["pending"] = len(list(monitor.bpf.get_table("udp_start_ts").keys()))
+                row["udp_failures"] = monitor.get_health()["udp_failures"]
                 with next(work.glob("udp_*.csv")).open(newline="") as stream:
                     data = list(csv.DictReader(stream))
                 row.update(audit(data, row["count"]))

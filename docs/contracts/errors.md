@@ -54,6 +54,8 @@
 
 `eBPFMonitor.get_health()` 额外返回进程级 `state`、`reason_category`、`running`、`watchdog_enabled`、`monitors`、`start_time` 与 `log`（日志文件路径及 `write_errors`/`prune_errors`）。进程状态按监控器状态聚合：任一 `failed` → `failed`；否则任一 `degraded` → `degraded`；全部 `healthy` → `healthy`；未运行 → `stopped`；其余 → `starting`。
 
+`udp.get_health().udp_failures` 在首次采集前为空，之后按 CPU 汇总当前实例的累计异常。start_failed 为入口写失败，replaced 为入口覆盖未配对记录，unpaired 为返回时无入口，comm_failed 为进程名读取失败，stats_failed 为统计写失败，delete_failed 为配对记录删除失败。一个异常可能触发多个计数，不能相加推算漏报数。每次采集发现计数增长时 collect_error_count 增加一次，按 collect_failed 节流记录。
+
 `ufunc.get_health()` 额外返回 `waiting_for_process`、`attached_count`、`uprobe_unavailable`；软等待时状态按上面的 `starting`/`degraded` 规则聚合，不能是 `healthy`。
 
 ## 日志行

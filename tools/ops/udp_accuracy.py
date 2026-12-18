@@ -86,6 +86,7 @@ def collect(work, minimum=0):
         # Read before the production collector pops the same quiescent map.
         snapshot = {}
         for key, value in stats.items():
+            value = monitor._stat_value(value)
             if key.comm.decode() != target or not 0 < value.min_ns <= value.max_ns:
                 raise ValueError((key.comm, value.min_ns, value.max_ns))
             snapshot[direction_to_str(key.direction)] = (value.count, value.total_bytes, value.total_ns)
@@ -100,7 +101,7 @@ def collect(work, minimum=0):
         monitor._collect_and_output()
         if not minimum:
             exchange(1, 0)
-            zero = {direction_to_str(k.direction): (v.count, v.total_bytes)
+            zero = {direction_to_str(k.direction): (sum(p.count for p in v), sum(p.total_bytes for p in v))
                     for k, v in stats.items()}
             if zero != {"SEND": (1, 0), "RECV": (1, 0)}:
                 raise ValueError(("zero-length datagram", zero))

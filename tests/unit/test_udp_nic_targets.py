@@ -164,3 +164,68 @@ def test_udp_successful_calls_and_size_threshold(monitor_context):
     assert row["call_total_ns"] == 7500
     assert row["avg_latency_us"] == 3.75
     assert row["throughput_mbps"] == ""
+
+
+def test_udp_flip_waits_for_old_writers_and_aggregates_slots(monitor_context):
+    import ctypes as ct
+    from tests.conftest import MockBPF
+
+    class Key(ct.Structure):
+        _fields_ = [("comm", ct.c_char * 16), ("direction", ct.c_uint), ("generation", ct.c_uint)]
+        __hash__ = object.__hash__
+
+    class Value(ct.Structure):
+        _fields_ = [(k, ct.c_uint64) for k in
+                    ("count", "total_bytes", "total_ns", "min_ns", "max_ns")]
+
+    monitor = UdpMonitor(monitor_context, {"enabled": True, "interval": 2.0})
+    monitor.bpf = MockBPF()
+    table = monitor.bpf.get_table("udp_stats")
+    old, new = Key(b"worker", 1, 0), Key(b"worker", 1, 1)
+    table[old] = [Value(), Value(2, 200, 300, 100, 200), Value(1, 50, 50, 50, 50)]
+    table[new] = [Value(1, 8, 10, 10, 10)]
+    generations = monitor.bpf.get_table("udp_generation")
+    generations.Leaf = ct.c_uint
+    generations[0] = ct.c_uint(0)
+    sequence = MagicMock()
+    # CPU 0 finishes the old write and starts a new one. CPU 1 was initially idle.
+    sequence.__getitem__.side_effect = [[1, 2], [1, 3], [3, 3], [4, 4]]
+    monitor.bpf._tables["udp_sequence"] = sequence
+    counters = monitor.bpf.get_table("udp_failures")
+    for i in range(6):
+        counters[i] = [0, 0]
+    counters[4] = [1, 2]
+    monitor._collect_and_output()
+    assert generations[0].value == 1
+    assert list(table.keys()) == [new]
+    assert sequence.__getitem__.call_count == 3
+    monitor.output_controller.handle_data.assert_called_once()
+    row = monitor.output_controller.handle_data.call_args[0][1]
+    assert (row["count"], row["total_bytes"], row["total_ns"]) == (3, 250, 350)
+    assert (row["min_ns"], row["max_ns"]) == (50, 200)
+    assert monitor.get_health()["udp_failures"]["stats_failed"] == 3
+    monitor._collect_and_output()
+    assert monitor.collect_error_count == 1
+    assert not table.keys()
+    assert monitor.output_controller.handle_data.call_count == 2
+
+
+def test_udp_writer_timeout_preserves_unread_keys(monitor_context, monkeypatch):
+    import ctypes as ct
+    import pytest
+    from tests.conftest import MockBPF
+
+    monitor = UdpMonitor(monitor_context, {"enabled": True, "interval": 2.0})
+    monitor.bpf = MockBPF()
+    generations = monitor.bpf.get_table("udp_generation")
+    generations.Leaf = ct.c_uint
+    generations[0] = ct.c_uint(0)
+    monitor.bpf.get_table("udp_sequence")[0] = [1]
+    table = monitor.bpf.get_table("udp_stats")
+    table["old"] = 123
+    ticks = iter([0, 1])
+    monkeypatch.setattr("src.monitors.udp.time.monotonic", lambda: next(ticks))
+    with pytest.raises(RuntimeError, match="writers"):
+        monitor._collect_and_output()
+    assert table["old"] == 123
+    monitor.output_controller.handle_data.assert_not_called()

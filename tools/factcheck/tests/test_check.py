@@ -39,6 +39,12 @@ def _tree(root, row=ROW, c_text="BPF_HASH(foo_stats, u32, u64);\n"):
 
 
 class FactcheckTest(unittest.TestCase):
+    def test_percpu_table_name_is_fourth_argument(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _tree(root, c_text='BPF_TABLE("percpu_hash", struct key, struct data, foo_stats, 10240);')
+            self.assertEqual(factcheck.parse_c_maps(root)["foo.c"], {"foo_stats"})
+
     def test_consistent_tree_passes(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

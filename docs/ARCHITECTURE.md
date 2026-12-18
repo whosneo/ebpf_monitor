@@ -36,6 +36,7 @@ exec（事件）、open、bio、syscall、**kfunc**（内核 kprobe）、interru
 - **main.py / ebpf_monitor.py**：入口与主控制器，加载配置、创建 ApplicationContext、启动启用的监控器。
 - **ApplicationContext**：依赖注入容器，管理 ConfigManager、LogManager、OutputController、MonitorRegistry 等。
 - **BaseMonitor**：所有监控器的基类。负责 eBPF 加载（get_ebpf_code）、_collect_and_output（Kylin BCC 的 HashTable.pop 先读后删，并发更新可能少计）、格式化派发、should_collect 过滤。子类仅需声明 CONFIG_SCHEMA、CSV/CONSOLE/PROMETHEUS 及可选 should_collect/_initialize。
+- **UDP**：udp_stats 是每 CPU 哈希表，键含进程名、方向和代次。用户态递增 udp_generation 后，等待 udp_sequence 中仍处于奇数的 CPU 序号变化，再取出非活动代并合并。内核在读取代次前和写完后各递增一次本 CPU 序号。等待超时不删除数据。单个统计值占 40 字节，预分配开销随 possible CPU 数增长，两个代次共享 10240 个键。
 - **注册与发现**：decorators.register_monitor + monitor_registry 动态导入。
 - **输出**：output_controller 写 CSV 和控制台。`PROMETHEUS_CONFIG` 不产生 scrape 端点。
 - **eBPF C 程序**：active 监控器各有 `src/ebpf/<name>.c`，由 BCC 编译加载。experimental 里只有 fdcount 有 C 文件。nic 的 driver-specific 符号是占位。

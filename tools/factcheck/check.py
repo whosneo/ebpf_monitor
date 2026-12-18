@@ -159,6 +159,11 @@ def parse_c_maps(root):
             r"BPF_(?:HASH|ARRAY|PERCPU_ARRAY|PERCPU_HASH|HISTOGRAM|PERF_OUTPUT|STACK_TRACE)\(\s*([a-zA-Z0-9_]+)",
             text,
         ))
+        # BCC 0.15 declares per-CPU hashes via BPF_TABLE(type, key, leaf, name, size).
+        found.update(re.findall(
+            r'\bBPF_TABLE\(\s*"percpu_hash"\s*,[^,()]+,[^,()]+,\s*([a-zA-Z0-9_]+)\s*,',
+            text,
+        ))
         maps[path.name] = found
     return maps
 

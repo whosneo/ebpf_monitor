@@ -114,7 +114,7 @@ sudo python3 main.py -c config/monitor_config.trading_server.yaml
 
 UDP 只统计配对成功且返回值非负的 udp_sendmsg、udp_recvmsg 调用。按线程和方向配对，按线程组主进程名与方向汇总。零字节成功计一次，失败不计。min_packet_size 按单次返回字节数过滤，等于阈值时保留。
 
-CSV 保留 packet_count 列名表示成功调用次数，total_bytes 是返回值之和。重复读取（MSG_PEEK）、截断和合并发送可能使调用数与线上包数不同。avg_latency_us、min_latency_us、max_latency_us 为函数耗时，含阻塞等待。latency_sample_count 等于已配对成功调用数，call_total_ns 为其总耗时。throughput_mbps 保留空列。并发更新时极值为近似值。Kylin 上 BCC 哈希表 pop 先读后删，持续并发下已观察到少计，缩短周期会增加读删次数。漏探针或 map 满也可能少计。
+CSV 保留 packet_count 列名表示成功调用次数，total_bytes 是返回值之和。重复读取（MSG_PEEK）、截断和合并发送可能使调用数与线上包数不同。avg_latency_us、min_latency_us、max_latency_us 为函数耗时，含阻塞等待。latency_sample_count 等于已配对成功调用数，call_total_ns 为其总耗时。throughput_mbps 保留空列。UDP 按 CPU 独立统计，切换代次并等待旧写入完成后再合并计数与极值。等待超时保留旧数据供下次采集。漏探针或 map 满仍可能少计，排查时检查健康快照的 udp_failures。
 
 
 - `target_processes`：已生效（空列表 = 全部）。

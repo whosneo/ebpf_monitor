@@ -482,6 +482,12 @@ class BaseMonitor(ABC):
         """默认 no-op。子类可写平字段。record_type 来自 STATS_TABLES 第二元。"""
         return stat_data
 
+    def _stats_keys(self, table):
+        return list(table.keys())
+
+    def _stat_value(self, value):
+        return value
+
     def _collect_and_output(self):
         """收集并输出统计数据（多表 pop + normalize，BCC 哈希表读取与删除之间可能有并发写入）"""
         if self.bpf is None:
@@ -517,7 +523,7 @@ class BaseMonitor(ABC):
                 continue
 
             any_success = True
-            keys_to_process = list(monitor_stats.keys())
+            keys_to_process = self._stats_keys(monitor_stats)
 
             for key in keys_to_process:
                 try:
@@ -578,7 +584,7 @@ class BaseMonitor(ABC):
                     continue
 
                 try:
-                    value = monitor_stats.pop(key)
+                    value = self._stat_value(monitor_stats.pop(key))
                     stat_data = {"timestamp": time.time()}
                     stat_data.update(DataProcessor.struct_to_dict(key))
                     stat_data.update(DataProcessor.struct_to_dict(value))

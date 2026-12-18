@@ -1,9 +1,12 @@
 #!/usr/bin/env python
 """UDP 统计成功收发调用的返回字节和函数耗时，含阻塞等待。"""
+import logging
+import time
 
 from .base import BaseMonitor
 from ..utils.monitor_data_utils import MonitorDataUtils
 from ..utils.decorators import register_monitor
+from ..utils.error_taxonomy import COLLECT_FAILED
 from ..utils.process_target_manager import ProcessTargetManager
 
 # ==================== UDP常量定义 ====================
@@ -79,6 +82,7 @@ class UdpMonitor(BaseMonitor):
     )
 
     def _initialize(self, config):
+        self._failures = {}
         self.target_ports = list(config.get("target_ports") or [])
         self.target_processes = list(config.get("target_processes") or [])
         self.min_packet_size = int(config.get("min_packet_size") or 0)
@@ -114,3 +118,56 @@ class UdpMonitor(BaseMonitor):
 
     def should_collect(self, key, value):
         return self._ptm.should_include_comm(getattr(key, "comm", b""))
+
+    def _stats_keys(self, table):
+        """切换后只读旧代。等切换时正在写入的 CPU 完成，无需所有 CPU 同时空闲。"""
+        generations = self.bpf.get_table("udp_generation")
+        sequence = self.bpf.get_table("udp_sequence")
+        active = generations.Leaf(generations[0].value + 1)
+        generations[0] = active
+        initial = list(sequence[0])
+        busy = {cpu for cpu, seq in enumerate(initial) if seq & 1}
+        deadline = time.monotonic() + 0.1
+        while busy:
+            latest = sequence[0]
+            busy = {cpu for cpu in busy if latest[cpu] == initial[cpu]}
+            if busy and time.monotonic() >= deadline:
+                # Leave all old keys intact for the next successful collection.
+                raise RuntimeError("UDP writers did not finish: {}".format(sorted(busy)))
+        return [key for key in table.keys() if key.generation != active.value]
+
+    def _stat_value(self, value):
+        """每 CPU 独立维护次数、字节和极值。空槽不参与最小值。"""
+        total = type(value[0])()
+        for part in value:
+            if not part.count:
+                continue
+            if not total.count or part.min_ns < total.min_ns:
+                total.min_ns = part.min_ns
+            total.max_ns = max(total.max_ns, part.max_ns)
+            total.count += part.count
+            total.total_bytes += part.total_bytes
+            total.total_ns += part.total_ns
+        return total
+
+    def _collect_and_output(self):
+        if self.bpf is None:
+            return
+        super()._collect_and_output()
+        counters = self.bpf.get_table("udp_failures")
+        names = ("start_failed", "replaced", "unpaired", "comm_failed",
+                 "stats_failed", "delete_failed")
+        current = {name: sum(counters[i]) for i, name in enumerate(names)}
+        if any(current.values()) and current != self._failures:
+            self.collect_error_count += 1
+            self._log_throttle.emit(
+                self.logger, "udp_probe_failures", logging.WARNING,
+                "udp_probe_failures category=%s totals=%s", COLLECT_FAILED, current,
+                category=COLLECT_FAILED,
+            )
+        self._failures = current
+
+    def get_health(self):
+        health = super().get_health()
+        health["udp_failures"] = self._failures.copy()
+        return health
