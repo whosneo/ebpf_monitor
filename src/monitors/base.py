@@ -483,7 +483,7 @@ class BaseMonitor(ABC):
         return stat_data
 
     def _collect_and_output(self):
-        """收集并输出统计数据（多表原子 pop + normalize）"""
+        """收集并输出统计数据（多表 pop + normalize，BCC 哈希表读取与删除之间可能有并发写入）"""
         if self.bpf is None:
             # 软等待监控器（如 ufunc 的 waiting_for_process）可能在 attach 前就进入循环
             return

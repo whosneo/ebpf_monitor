@@ -37,7 +37,7 @@
 ## 实现约定
 
 - 依赖注入：经 `MonitorContext` / `ApplicationContext`，避免新单例。
-- 统计模式：内核 map 累积 + `_collect_and_output` 原子 pop；多表时 map 名必须与 C 一致。
+- 统计模式：内核 map 累积 + `_collect_and_output` pop（Kylin BCC 哈希表先读后删，非原子）；多表时 map 名必须与 C 一致。
 - `restart_monitor` 由 Factory **新建**实例，勿假设 cleanup 后对象可复用。
 - `PROMETHEUS_CONFIG` 仅为声明式提取辅助；**无**内置 HTTP exporter。
 
