@@ -1,5 +1,6 @@
 # Kylin Python 3.7.9 验证环境实际版本。
 # 生成时间：2026-12-01
+-r analysis/requirements-kylin-py37.lock
 PyYAML==6.0.1
 psutil==5.4.3
 pytest==7.4.4

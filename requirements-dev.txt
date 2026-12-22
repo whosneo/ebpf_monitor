@@ -1,7 +1,4 @@
-# 测试依赖；运行时依赖由 requirements.txt 提供
-PyYAML>=6
-psutil>=5.4,<6
+# 测试依赖；运行时与分析依赖分别由 requirements.txt / analysis/requirements.txt 提供
+-r requirements.txt
+-r analysis/requirements.txt
 pytest>=7,<8
-# 离线分析单测需要 pandas；Kylin 3.7 用 1.x，CI 3.11 用 2.x
-pandas>=1.3,<2; python_version < "3.11"
-pandas>=2,<3; python_version >= "3.11"
