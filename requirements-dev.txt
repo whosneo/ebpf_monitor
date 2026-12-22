@@ -1,4 +1,5 @@
-# 测试依赖；运行时与分析依赖分别由 requirements.txt / analysis/requirements.txt 提供
--r requirements.txt
--r analysis/requirements.txt
+# 测试依赖；运行时依赖由 requirements.txt 提供，分析依赖由 analysis/requirements.txt 提供
+PyYAML>=6
+psutil>=5.4,<6
 pytest>=7,<8
+-r analysis/requirements.txt
